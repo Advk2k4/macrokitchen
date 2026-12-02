@@ -14,7 +14,9 @@
     "test:smoke": "node --experimental-websocket --env-file=.env.local scripts/smoke-auth.mjs",
     "icons": "node scripts/make-icons.mjs",
     "postinstall": "node -e \"require('fs').mkdirSync('public/wasm',{recursive:true});require('fs').copyFileSync('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm','public/wasm/zxing_reader.wasm')\"",
-    "db:seed-sql": "node scripts/gen-seed-sql.mjs"
+    "db:seed-sql": "node scripts/gen-seed-sql.mjs",
+    "test:rls": "node --experimental-websocket --env-file=.env.local scripts/qa-rls.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.152",
@@ -37,6 +39,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",

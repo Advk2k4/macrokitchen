@@ -69,14 +69,14 @@ export const batchTotals = (b: BatchLike): MacroSnap => ({
 /** "I ate 180 g" of a weighed batch: totals × 180 / cooked_yield_g. */
 export function batchPortionByGrams(b: BatchLike, grams: number): MacroSnap | null {
   const y = Number(b.cooked_yield_g);
-  if (!(y > 0) || !(grams > 0)) return null;
+  if (!(y > 0) || !(grams > 0) || !Number.isFinite(grams) || !Number.isFinite(y)) return null;
   return scaleSnap(batchTotals(b), grams / y);
 }
 
 /** Fallback for batches nobody weighed: totals × portion / servings. */
 export function batchPortionByServings(b: BatchLike, servings: number): MacroSnap | null {
   const s = Number(b.servings);
-  if (!(s > 0) || !(servings > 0)) return null;
+  if (!(s > 0) || !(servings > 0) || !Number.isFinite(servings) || !Number.isFinite(s)) return null;
   return scaleSnap(batchTotals(b), servings / s);
 }
 

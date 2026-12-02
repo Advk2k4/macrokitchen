@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Signed-in screens are client components rendered after the session loads, so they have no server shell to
+  // validate (and client pages can't export `instant = false`). Only validate segments that opt in. Dev-only.
+  experimental: { instantInsights: { validationLevel: "manual-warning" } },
   turbopack: {
     rules: {
       "*.css": {

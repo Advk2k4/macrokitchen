@@ -192,7 +192,7 @@ export default function SettingsPage() {
             </div>
           )}
 
-          <button className="mt-4 text-sm text-red-600 underline-offset-4 hover:underline dark:text-red-400" onClick={leave}>
+          <button className="mt-2 inline-flex min-h-11 items-center text-sm text-red-600 underline-offset-4 hover:underline dark:text-red-400" onClick={leave}>
             Leave this household
           </button>
         </Section>

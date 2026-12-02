@@ -9,9 +9,10 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   try {
     const raw = await req.json().catch(() => null);
+    // sign-in first, so anonymous callers get 401 rather than learning the request shape from a 400
+    const ctx = await requireCtx(req, typeof raw?.today === "string" ? raw.today : null);
     const parsed = PlanRequest.extend({ today: z.string().optional() }).safeParse(raw);
     if (!parsed.success) throw new HttpError(400, "Invalid request");
-    const ctx = await requireCtx(req, parsed.data.today);
     return Response.json(await draftPlan(ctx, parsed.data));
   } catch (e) {
     return errorResponse(e);

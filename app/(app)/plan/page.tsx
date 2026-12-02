@@ -330,7 +330,7 @@ export default function PlanPage() {
           <p className="font-semibold">{weekLabel(start)}</p>
           <button
             className={cn(
-              "text-xs",
+              "-my-2 inline-flex min-h-10 items-center text-xs",
               start === weekStart(today)
                 ? "text-muted"
                 : "font-medium text-brand",

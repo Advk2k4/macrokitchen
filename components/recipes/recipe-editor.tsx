@@ -60,8 +60,11 @@ function rowUnits(food: FoodWithUnits | null): string[] {
 }
 
 function toRow(i: RecipeIngredient): Row {
-  const unit = i.display_unit || "g";
-  const qty = i.display_unit ? i.display_qty : i.raw_grams;
+  // A unit the picker doesn't offer (e.g. an imported "1 tbsp" of oil, which must be weighed) would show as the
+  // first option ("1 g") while still counting as 13.5 g. Show it in grams instead so what you see is what's saved.
+  const shown = !!i.display_unit && (!i.food || rowUnits(i.food).includes(i.display_unit));
+  const unit = shown ? i.display_unit! : "g";
+  const qty = shown ? i.display_qty : i.raw_grams;
   return { ...i, key: newKey(), unit, qtyText: qty == null ? "" : String(round(Number(qty), 2)), more: !!(i.note || i.ingredient_group || i.optional) };
 }
 
@@ -139,7 +142,9 @@ function EditorBody({ seed, onSaved }: { seed: EditorSeed; onSaved: (id: string)
         rs.map((r) => {
           if (r.key !== replaceKey) return r;
           const units = rowUnits(food);
-          const next = { ...r, food, food_id: food.id, name: food.name, unit: units.includes(r.unit) ? r.unit : "g" };
+          const keep = units.includes(r.unit);
+          // the old unit isn't offered for the new food: carry the grams over rather than turning "1 tbsp" into "1 g"
+          const next = { ...r, food, food_id: food.id, name: food.name, unit: keep ? r.unit : "g", qtyText: keep || r.raw_grams == null ? r.qtyText : String(round(Number(r.raw_grams), 2)) };
           return { ...next, raw_grams: gramsFor(next) };
         }),
       );

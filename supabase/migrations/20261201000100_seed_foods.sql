@@ -104,7 +104,9 @@ delete from public.food_units u using public.foods f
 
 insert into public.food_units (food_id, unit, grams, is_purchase_unit)
 select f.id, v.unit, v.grams, v.purchase from (values
+  ('chicken-breast-raw', 'breast', 170, false),
   ('chicken-breast-raw', 'pack (~1 kg)', 1000, true),
+  ('chicken-thigh-raw', 'thigh', 110, false),
   ('chicken-thigh-raw', 'pack (~1 kg)', 1000, true),
   ('ground-beef-80', 'lb', 453.6, true),
   ('ground-beef-90', 'lb', 453.6, true),

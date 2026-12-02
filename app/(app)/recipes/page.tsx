@@ -276,7 +276,7 @@ export default function RecipesPage() {
 
 function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button aria-pressed={on} onClick={onClick} className={cn("shrink-0 rounded-full border px-3 py-1.5", on ? "border-brand bg-brand/10 font-semibold text-brand" : "border-border bg-surface text-muted")}>
+    <button aria-pressed={on} onClick={onClick} className={cn("min-h-10 shrink-0 rounded-full border px-3.5 py-1.5", on ? "border-brand bg-brand/10 font-semibold text-brand" : "border-border bg-surface text-muted")}>
       {children}
     </button>
   );

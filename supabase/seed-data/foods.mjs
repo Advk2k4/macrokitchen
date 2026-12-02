@@ -33,10 +33,10 @@ export const FOODS = [
   // ── Proteins ───────────────────────────────────────────────
   { slug: "chicken-breast-raw", name: "Chicken breast, boneless skinless, raw", category: C.meat, store: "regular",
     // USDA Foundation 2646170 (newer analysis than SR Legacy 171077: 120 kcal / 2.6 g fat)
-    kcal: 112, p: 22.5, c: 0, f: 1.93, sodium: 66, life: { fridge: 2, freezer: 270 }, units: [["pack (~1 kg)", 1000, true]] },
+    kcal: 112, p: 22.5, c: 0, f: 1.93, sodium: 66, life: { fridge: 2, freezer: 270 }, units: [["breast", 170], ["pack (~1 kg)", 1000, true]] },
   { slug: "chicken-thigh-raw", name: "Chicken thigh, boneless skinless, raw", category: C.meat, store: "regular",
     // USDA Foundation 2646171; matches US pack labels (~170 kcal / 4 oz) better than SR Legacy's 121 kcal
-    kcal: 149, p: 18.6, c: 0, f: 7.92, sodium: 62, life: { fridge: 2, freezer: 270 }, units: [["pack (~1 kg)", 1000, true]] },
+    kcal: 149, p: 18.6, c: 0, f: 7.92, sodium: 62, life: { fridge: 2, freezer: 270 }, units: [["thigh", 110], ["pack (~1 kg)", 1000, true]] },
   { slug: "ground-beef-80", name: "Ground beef 80/20, raw", category: C.meat, store: "regular",
     kcal: 254, p: 17.17, c: 0, f: 20, life: { fridge: 2, freezer: 120 }, units: [["lb", 453.6, true]] },
   { slug: "ground-beef-90", name: "Ground beef 90/10, raw", category: C.meat, store: "regular",

@@ -23,7 +23,7 @@ export function movingAverage(points: WeightPoint[], days = 7): WeightPoint[] {
   });
 }
 
-/** Least-squares slope of the trend over the last `days` days, in kg per day. Needs ≥ 2 points spanning ≥ 5 days. */
+/** Least-squares slope over the last `days` days, in kg per day. Pass raw weigh-ins (a moving average lags). Needs ≥ 2 points spanning ≥ 5 days. */
 export function trendSlope(trend: WeightPoint[], asOf: string, days = 28): number | null {
   const from = addDays(asOf, -days);
   const pts = trend.filter((p) => p.date >= from && p.date <= asOf).map((p) => ({ x: dayNum(p.date), y: Number(p.kg) }));

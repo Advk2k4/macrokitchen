@@ -42,7 +42,8 @@ function WeightSection({ today, goalKg }: { today: string; goalKg: number | null
   const view = useMemo(() => {
     if (!all) return null;
     const trendAll = movingAverage(all);
-    const slope = trendSlope(trendAll, today);
+    // fit the raw weigh-ins: the moving average lags and flattens the rate while history is short
+    const slope = trendSlope(all, today);
     const current = trendAll.at(-1)?.kg ?? null;
     const proj = projectGoal(current, slope, goalKg, today);
     // draw the projection, but don't squash the chart for a goal months away
@@ -85,7 +86,7 @@ function WeightSection({ today, goalKg }: { today: string; goalKg: number | null
               role="radio"
               aria-checked={range === r.days}
               onClick={() => setRange(r.days)}
-              className={cn("min-h-8 rounded-lg px-2.5", range === r.days ? "bg-surface text-brand shadow-sm" : "text-muted")}
+              className={cn("min-h-10 rounded-lg px-2.5", range === r.days ? "bg-surface text-brand shadow-sm" : "text-muted")}
             >
               {r.label}
             </button>
@@ -222,12 +223,12 @@ function WeekSection({ today }: { today: string }) {
       <header className="mb-3 flex items-center justify-between gap-2">
         <h2 className="font-semibold">Weekly report</h2>
         <div className="flex items-center gap-1">
-          <button className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-foreground/5" aria-label="Previous week" onClick={() => setOffset((o) => o - 1)}>
+          <button className="flex size-11 items-center justify-center rounded-full text-muted hover:bg-foreground/5" aria-label="Previous week" onClick={() => setOffset((o) => o - 1)}>
             <ChevronLeft className="size-5" />
           </button>
           <span className="min-w-24 text-center text-sm font-medium">{label}</span>
           <button
-            className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-foreground/5 disabled:opacity-30"
+            className="flex size-11 items-center justify-center rounded-full text-muted hover:bg-foreground/5 disabled:opacity-30"
             aria-label="Next week"
             disabled={offset >= 0}
             onClick={() => setOffset((o) => Math.min(0, o + 1))}

@@ -294,7 +294,7 @@ export default function TodayPage() {
                           <Layers className="size-4" />
                         </button>
                       )}
-                      <button className="flex size-9 items-center justify-center rounded-full text-brand hover:bg-brand/10" aria-label={`Add to ${s.label}`} onClick={() => setAddSlot(s.id)}>
+                      <button className="flex size-11 items-center justify-center rounded-full text-brand hover:bg-brand/10" aria-label={`Add to ${s.label}`} onClick={() => setAddSlot(s.id)}>
                         <Plus className="size-5" />
                       </button>
                     </div>
