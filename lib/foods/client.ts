@@ -110,3 +110,11 @@ export async function deleteHouseholdFood(id: string) {
   const { error } = await getSupabase().from("foods").update({ deleted_at: new Date().toISOString() }).eq("id", id);
   if (error) throw error;
 }
+
+export async function getFoodsByIds(ids: string[]): Promise<FoodWithUnits[]> {
+  if (!ids.length) return [];
+  const { data, error } = await getSupabase().from("foods").select(SELECT).in("id", ids).is("deleted_at", null);
+  if (error) throw error;
+  const byId = new Map(((data as FoodWithUnits[]) ?? []).map((f) => [f.id, f]));
+  return ids.map((id) => byId.get(id)).filter(Boolean) as FoodWithUnits[];
+}

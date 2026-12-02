@@ -12,7 +12,8 @@ Full spec: [docs/SPEC.md](docs/SPEC.md)
 | **M0** Scaffold, schema + RLS, email-code auth, households, PWA shell | ✅ done locally · ⏳ cloud deploy (needs your accounts, see below) |
 | **M1** Foods: USDA search, Open Food Facts + USDA barcode lookup, camera scanner, label entry, My Foods, 84 starter foods | ✅ done locally |
 | **M2** Recipes: raw-weight editor with food picker, per-serving / batch / per-100 g-cooked macros, scaler (servings, target cooked weight, "I have 450 g chicken"), compressed prep/plated/packaging photos, version history + restore | ✅ done locally |
-| M3 Today log + cooking mode + weighed batches | next |
+| **M3** Today: kcal ring + macro bars vs Standard/High target, My Foods quick-add, log foods / leftovers / combos / quick entries, edit + Undo, repeat yesterday, "Hit my protein", weight with 7-day average. "Log a cook" turns a weighed pot into a batch anyone in the household can log grams from. Targets, weekly schedule, day start and goal weight in Settings | ✅ done locally |
+| M4 Offline-first sync (local database, outbox, realtime) | next |
 
 ## Local development
 
@@ -32,7 +33,7 @@ Checks:
 
 ```bash
 npm test              # unit tests (vitest)
-npm run test:smoke    # end-to-end auth, RLS, household sharing and recipe saves against local Supabase
+npm run test:smoke    # end-to-end auth, RLS, household sharing, recipe saves and shared-batch logging against local Supabase
 npm run lint && npm run build
 ```
 
@@ -87,6 +88,7 @@ app/(app)/foods      food search, barcode scan, label entry, My Foods
 app/api/foods/*      USDA search, import, barcode lookup (server-side, keys stay secret)
 lib/foods/           unit conversion + macro engine, USDA / Open Food Facts parsers (unit-tested)
 lib/recipes/         recipe totals + scaler (unit-tested), save via the atomic save_recipe RPC
+lib/log/             day totals, batch portions, protein suggestions, weight trend (unit-tested)
 lib/photos/          client-side compression (WebP/JPEG, 1600 px + 480 px thumb) and uploads
 public/sw.js         service worker (offline app shell)
 public/wasm/         barcode decoder (self-hosted so scanning works offline)

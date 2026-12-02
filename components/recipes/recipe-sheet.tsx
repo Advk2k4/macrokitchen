@@ -33,6 +33,7 @@ export interface RecipeSheetProps {
   onUpload: (r: RecipeWithIngredients, file: File, kind: PhotoKind) => Promise<void>;
   onDeletePhoto: (p: Photo) => Promise<void>;
   onSetCover: (r: RecipeWithIngredients, p: Photo) => Promise<void>;
+  onCook: (r: RecipeWithIngredients, factor: number) => void;
 }
 
 export function RecipeSheet(props: RecipeSheetProps) {
@@ -87,7 +88,7 @@ function MenuItem({ icon: Icon, label, onClick, danger }: { icon: typeof Pencil;
 
 type Mode = "servings" | "yield" | "anchor";
 
-function Detail({ recipe: r, photos, urls, onEdit, onRestore, onUpload, onDeletePhoto, onSetCover }: RecipeSheetProps & { recipe: RecipeWithIngredients }) {
+function Detail({ recipe: r, photos, urls, onEdit, onRestore, onUpload, onDeletePhoto, onSetCover, onCook }: RecipeSheetProps & { recipe: RecipeWithIngredients }) {
   const ings = r.recipe_ingredients;
   const base = recipeTotals(ings);
   const anchorDefault = defaultAnchorIndex(ings);
@@ -350,8 +351,8 @@ function Detail({ recipe: r, photos, urls, onEdit, onRestore, onUpload, onDelete
         <button className="btn-secondary" onClick={() => onEdit(r)}>
           <Pencil className="size-4" /> Edit
         </button>
-        <button className="btn-primary" disabled title="Cooking mode arrives in M3">
-          <ChefHat className="size-4" /> Cook (M3)
+        <button className="btn-primary" onClick={() => onCook(r, factor)} disabled={base.rawGrams <= 0}>
+          <ChefHat className="size-4" /> Log a cook{factor !== 1 ? ` (${fmtFactor(factor)})` : ""}
         </button>
       </div>
     </div>

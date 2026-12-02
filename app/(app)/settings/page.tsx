@@ -5,6 +5,7 @@ import { Check, Copy, Crown, Loader2, LogOut, RefreshCw, Share2, UserPlus } from
 import { useSession } from "@/lib/auth/session-provider";
 import { getSupabase } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/page-header";
+import { TargetsSection } from "@/components/settings/targets-section";
 
 export default function SettingsPage() {
   const { session, profile, household, households, members, refresh, signOut } = useSession();
@@ -116,7 +117,10 @@ export default function SettingsPage() {
             {busy === "name" ? <Loader2 className="size-4 animate-spin" /> : "Save"}
           </button>
         </div>
-        <p className="mt-3 text-xs text-muted">Targets, training schedule and weight settings arrive with M3.</p>
+      </Section>
+
+      <Section title="Targets & schedule" subtitle="Standard days vs high-activity (training) days.">
+        <TargetsSection onMessage={(kind, text) => setMsg({ kind, text })} />
       </Section>
 
       {household && (

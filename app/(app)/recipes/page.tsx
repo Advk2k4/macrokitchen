@@ -7,6 +7,7 @@ import { SkeletonList } from "@/components/foods/food-row";
 import { MacroLine } from "@/components/foods/macro-line";
 import { RecipeEditor, emptyDraft, type EditorSeed } from "@/components/recipes/recipe-editor";
 import { RecipeSheet } from "@/components/recipes/recipe-sheet";
+import { CookSheet } from "@/components/recipes/cook-sheet";
 import { useSession } from "@/lib/auth/session-provider";
 import { deleteRecipe, draftFrom, duplicateRecipe, listRecipes, restoreDeletedRecipe, restoreVersion, setCoverPhoto } from "@/lib/recipes/client";
 import { deletePhoto, listPhotos, signedUrls, uploadPhoto } from "@/lib/photos/client";
@@ -27,6 +28,7 @@ export default function RecipesPage() {
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorSeed | null>(null);
+  const [cook, setCook] = useState<{ recipe: RecipeWithIngredients; factor: number } | null>(null);
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
 
   const flash = useCallback((msg: string, undo?: () => void) => {
@@ -214,9 +216,24 @@ export default function RecipesPage() {
           }
           setPhotos((prev) => prev.filter((x) => x.id !== p.id));
         }}
+        onCook={(r, factor) => {
+          setOpenId(null);
+          setCook({ recipe: r, factor });
+        }}
         onSetCover={async (r, p) => {
           await setCoverPhoto(r.id, p.id);
           await load();
+        }}
+      />
+
+      <CookSheet
+        recipe={cook?.recipe ?? null}
+        factor={cook?.factor ?? 1}
+        onClose={() => setCook(null)}
+        onDone={async (b, kcal) => {
+          setCook(null);
+          await load();
+          flash(kcal != null ? `Batch saved · logged ${Math.round(kcal)} kcal` : `Batch saved: ${b.cooked_yield_g ? `${Math.round(b.cooked_yield_g)} g` : `${b.servings} servings`} in the ${b.location}`);
         }}
       />
 
