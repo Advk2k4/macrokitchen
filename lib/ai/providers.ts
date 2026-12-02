@@ -24,7 +24,7 @@ export function providerStatus(): ProviderStatus[] {
   return [
     { label: "Gemini", configured: !!env("GEMINI_API_KEY"), model: env("AI_PRIMARY_MODEL") ?? "gemini-flash-latest", env: "GEMINI_API_KEY" },
     { label: "Gemini Lite", configured: !!env("GEMINI_API_KEY"), model: env("AI_FALLBACK_MODEL") ?? "gemini-flash-lite-latest", env: "GEMINI_API_KEY" },
-    { label: "Groq", configured: !!env("GROQ_API_KEY"), model: env("GROQ_MODEL") ?? "llama-3.3-70b-versatile", env: "GROQ_API_KEY" },
+    { label: "Groq", configured: !!env("GROQ_API_KEY"), model: env("GROQ_MODEL") ?? "openai/gpt-oss-120b", env: "GROQ_API_KEY" },
     { label: "OpenRouter", configured: !!env("OPENROUTER_API_KEY"), model: env("OPENROUTER_MODEL") ?? "meta-llama/llama-3.3-70b-instruct:free", env: "OPENROUTER_API_KEY" },
   ];
 }
@@ -50,7 +50,8 @@ export function chatChain(): ChainLink[] {
 
 /**
  * Models that can read photos (labels, fridge shots, recipe screenshots), in order. Gemini Flash reads images on
- * the free tier; Groq's Llama 4 Scout is a free vision fallback. OpenRouter only joins when a vision model is named.
+ * the free tier, then Flash-Lite. Groq and OpenRouter only join when a vision model is named (GROQ_VISION_MODEL /
+ * OPENROUTER_VISION_MODEL).
  */
 export function visionChain(): ChainLink[] {
   const [gemini, lite, groq, openrouter] = providerStatus();
@@ -59,8 +60,10 @@ export function visionChain(): ChainLink[] {
   if (gemini.configured) chain.push({ label: gemini.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(visionModel) });
   // Flash-Lite reads images too
   if (lite.configured && lite.model !== visionModel) chain.push({ label: lite.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(lite.model) });
-  if (groq.configured)
-    chain.push({ label: groq.label, model: createOpenAICompatible({ name: "groq", baseURL: "https://api.groq.com/openai/v1", apiKey: env("GROQ_API_KEY") })(env("GROQ_VISION_MODEL") ?? "meta-llama/llama-4-scout-17b-16e-instruct") });
+  // Groq's open vision models are previews that come and go, so it only reads photos when one is named
+  const groqVision = env("GROQ_VISION_MODEL");
+  if (groq.configured && groqVision)
+    chain.push({ label: groq.label, model: createOpenAICompatible({ name: "groq", baseURL: "https://api.groq.com/openai/v1", apiKey: env("GROQ_API_KEY") })(groqVision) });
   const orVision = env("OPENROUTER_VISION_MODEL");
   if (openrouter.configured && orVision)
     chain.push({ label: openrouter.label, model: createOpenAICompatible({ name: "openrouter", baseURL: "https://openrouter.ai/api/v1", apiKey: env("OPENROUTER_API_KEY"), headers: { "X-Title": "MacroKitchen" } })(orVision) });
