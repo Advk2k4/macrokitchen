@@ -11,7 +11,8 @@ Full spec: [docs/SPEC.md](docs/SPEC.md)
 |---|---|
 | **M0** Scaffold, schema + RLS, email-code auth, households, PWA shell | ✅ done locally · ⏳ cloud deploy (needs your accounts, see below) |
 | **M1** Foods: USDA search, Open Food Facts + USDA barcode lookup, camera scanner, label entry, My Foods, 84 starter foods | ✅ done locally |
-| M2 Recipes + macro engine + scaler + photos | next |
+| **M2** Recipes: raw-weight editor with food picker, per-serving / batch / per-100 g-cooked macros, scaler (servings, target cooked weight, "I have 450 g chicken"), compressed prep/plated/packaging photos, version history + restore | ✅ done locally |
+| M3 Today log + cooking mode + weighed batches | next |
 
 ## Local development
 
@@ -31,7 +32,7 @@ Checks:
 
 ```bash
 npm test              # unit tests (vitest)
-npm run test:smoke    # end-to-end auth + RLS + household sharing against local Supabase
+npm run test:smoke    # end-to-end auth, RLS, household sharing and recipe saves against local Supabase
 npm run lint && npm run build
 ```
 
@@ -85,6 +86,8 @@ components/          app shell (sidebar + iPhone tab bar), shared UI
 app/(app)/foods      food search, barcode scan, label entry, My Foods
 app/api/foods/*      USDA search, import, barcode lookup (server-side, keys stay secret)
 lib/foods/           unit conversion + macro engine, USDA / Open Food Facts parsers (unit-tested)
+lib/recipes/         recipe totals + scaler (unit-tested), save via the atomic save_recipe RPC
+lib/photos/          client-side compression (WebP/JPEG, 1600 px + 480 px thumb) and uploads
 public/sw.js         service worker (offline app shell)
 public/wasm/         barcode decoder (self-hosted so scanning works offline)
 supabase/seed-data/  starter foods → `npm run db:seed-sql` regenerates the seed migration

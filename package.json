@@ -11,7 +11,7 @@
     "db:start": "supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta",
     "db:reset": "supabase db reset",
     "db:push": "supabase db push",
-    "test:smoke": "node --experimental-websocket scripts/smoke-auth.mjs",
+    "test:smoke": "node --experimental-websocket --env-file=.env.local scripts/smoke-auth.mjs",
     "icons": "node scripts/make-icons.mjs",
     "postinstall": "node -e \"require('fs').mkdirSync('public/wasm',{recursive:true});require('fs').copyFileSync('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm','public/wasm/zxing_reader.wasm')\"",
     "db:seed-sql": "node scripts/gen-seed-sql.mjs"

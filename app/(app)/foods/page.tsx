@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Database, Loader2, Plus, ScanBarcode, Search, Star, X } from "lucide-react";
+import { FoodRow, SkeletonList, UsdaBadge } from "@/components/foods/food-row";
+import { importCandidate, useFoodSearch } from "@/lib/foods/use-food-search";
 import { PageHeader } from "@/components/page-header";
 import { FoodSheet } from "@/components/foods/food-sheet";
 import { FoodForm, type FoodFormSeed } from "@/components/foods/food-form";
@@ -16,7 +18,6 @@ import {
   getStaples,
   removeStaple,
   saveHouseholdFood,
-  searchSavedFoods,
   updateStaple,
   type FoodDraft,
   type Staple,
@@ -27,20 +28,14 @@ import { macrosFor, round, toGrams } from "@/lib/foods/units";
 export default function FoodsPage() {
   const { session, household } = useSession();
   const [q, setQ] = useState("");
-  const [debounced, setDebounced] = useState("");
   const [staples, setStaples] = useState<Staple[] | null>(null);
-  const [saved, setSaved] = useState<FoodWithUnits[]>([]);
-  const [usda, setUsda] = useState<FoodCandidate[]>([]);
-  const [usdaWarning, setUsdaWarning] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [usdaLoading, setUsdaLoading] = useState(false);
   const [importing, setImporting] = useState<string | null>(null);
   const [selected, setSelected] = useState<FoodWithUnits | null>(null);
   const [formSeed, setFormSeed] = useState<FoodFormSeed | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const searchSeq = useRef(0);
+  const { debounced, saved, setSaved, usdaFresh, usdaWarning, searching, usdaLoading } = useFoodSearch(q);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -52,53 +47,12 @@ export default function FoodsPage() {
     void loadStaples();
   }, [loadStaples]);
 
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(q.trim()), 300);
-    return () => clearTimeout(t);
-  }, [q]);
-
-  // Saved foods first (instant), then USDA (network, rate-limited)
-  useEffect(() => {
-    const seq = ++searchSeq.current;
-    if (debounced.length < 2) {
-      Promise.resolve().then(() => {
-        if (seq !== searchSeq.current) return;
-        setSaved([]);
-        setUsda([]);
-        setUsdaWarning(null);
-      });
-      return;
-    }
-    Promise.resolve().then(() => {
-      if (seq === searchSeq.current) {
-        setSearching(true);
-        setUsdaLoading(true);
-      }
-    });
-    searchSavedFoods(debounced)
-      .then((r) => seq === searchSeq.current && setSaved(r))
-      .finally(() => seq === searchSeq.current && setSearching(false));
-    api<{ results: FoodCandidate[]; warning?: string }>(`/api/foods/search?q=${encodeURIComponent(debounced)}`)
-      .then((r) => {
-        if (seq !== searchSeq.current) return;
-        setUsda(r.results);
-        setUsdaWarning(r.warning ?? null);
-      })
-      .catch((e) => seq === searchSeq.current && setUsdaWarning(e instanceof Error ? e.message : "USDA search failed"))
-      .finally(() => seq === searchSeq.current && setUsdaLoading(false));
-  }, [debounced]);
-
-  const importedRefs = useMemo(() => new Set(saved.filter((f) => f.source === "usda").map((f) => f.source_ref)), [saved]);
-  const usdaFresh = usda.filter((c) => !importedRefs.has(c.source_ref));
   const stapleFor = (foodId: string) => staples?.find((s) => s.food_id === foodId);
 
   async function openCandidate(c: FoodCandidate) {
     setImporting(c.source_ref);
     try {
-      const { food } = await api<{ food: FoodWithUnits }>("/api/foods/import", {
-        method: "POST",
-        body: JSON.stringify({ source: c.source, ref: c.source_ref }),
-      });
+      const food = await importCandidate(c);
       setSaved((prev) => [food, ...prev.filter((f) => f.id !== food.id)]);
       setSelected(food);
     } catch (e) {
@@ -273,11 +227,7 @@ export default function FoodsPage() {
                     brand={c.brand}
                     onClick={() => openCandidate(c)}
                     loading={importing === c.source_ref}
-                    badge={
-                      <span className={c.verified ? "rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-400" : "rounded-full bg-foreground/8 px-2 py-0.5 text-[10px] font-semibold uppercase text-muted"}>
-                        {c.verified ? "USDA lab" : "Branded"}
-                      </span>
-                    }
+                    badge={<UsdaBadge verified={c.verified} />}
                   >
                     <MacroLine m={c} />
                   </FoodRow>
@@ -309,54 +259,5 @@ export default function FoodsPage() {
         </div>
       )}
     </>
-  );
-}
-
-function FoodRow({
-  name,
-  brand,
-  badge,
-  children,
-  onClick,
-  loading,
-  starred,
-}: {
-  name: string;
-  brand: string | null;
-  badge: React.ReactNode;
-  children: React.ReactNode;
-  onClick: () => void;
-  loading?: boolean;
-  starred?: boolean;
-}) {
-  return (
-    <li>
-      <button className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left active:bg-foreground/5 disabled:opacity-60" onClick={onClick} disabled={loading}>
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 font-medium">
-            <span className="truncate">{name}</span>
-            {starred && <Star className="size-3.5 shrink-0 fill-brand text-brand" aria-label="In My Foods" />}
-          </p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-            {badge}
-            {brand && <span className="truncate">{brand}</span>}
-            {children}
-          </p>
-        </div>
-        {loading ? <Loader2 className="size-4 shrink-0 animate-spin text-muted" /> : <ChevronRight className="size-4 shrink-0 text-muted" />}
-      </button>
-    </li>
-  );
-}
-
-function SkeletonList() {
-  return (
-    <div className="card divide-y divide-border">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="flex h-16 items-center px-4">
-          <div className="h-4 w-2/3 animate-pulse rounded bg-foreground/10" />
-        </div>
-      ))}
-    </div>
   );
 }
