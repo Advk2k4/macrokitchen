@@ -1,7 +1,7 @@
 "use client";
 
 import { getFoodsByIds } from "@/lib/foods/client";
-import type { Food, FoodWithUnits } from "@/lib/foods/types";
+import type { FoodWithUnits } from "@/lib/foods/types";
 import { isoDate } from "@/lib/dates";
 import { commit, insertRows, softDelete, updateRow } from "@/lib/sync/mutate";
 import { getDB, type Row } from "@/lib/sync/schema";
@@ -26,13 +26,7 @@ export async function listPantry(): Promise<PantryItem[]> {
 }
 
 /** Where a food usually lives: the fridge if it has a fridge shelf life, the freezer if only that, else the pantry. */
-export function defaultLocation(food: Pick<Food, "shelf_life" | "category">): Location {
-  const s = food.shelf_life;
-  if (s?.fridge != null) return "fridge";
-  if (s?.freezer != null && s.pantry == null) return "freezer";
-  if (s?.pantry != null) return "pantry";
-  return ["Meat & Seafood", "Eggs & Dairy", "Produce"].includes(food.category ?? "") ? "fridge" : "pantry";
-}
+export { defaultLocation } from "./engine";
 
 export interface NewPantryItem {
   location: Location;

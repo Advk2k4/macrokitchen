@@ -7,6 +7,7 @@ import { getSupabase } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { TargetsSection } from "@/components/settings/targets-section";
 import { StoresSection } from "@/components/settings/stores-section";
+import { AiSection } from "@/components/settings/ai-section";
 
 export default function SettingsPage() {
   const { session, profile, household, households, members, refresh, signOut } = useSession();
@@ -201,6 +202,10 @@ export default function SettingsPage() {
           <StoresSection />
         </Section>
       )}
+
+      <Section title="Sous-chef (AI)" subtitle="Free-tier providers with automatic fallback, and your saved preferences.">
+        <AiSection />
+      </Section>
 
       <Section title="Join a household">
         <div className="flex gap-2">

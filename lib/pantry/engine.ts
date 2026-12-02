@@ -21,6 +21,15 @@ export interface PantryLike {
   expires_on: string | null;
 }
 
+/** Where a food usually lives: by its shelf-life data, else by category. */
+export function defaultLocation(food: { shelf_life?: ShelfLife | null; category?: string | null }): Location {
+  const s = food.shelf_life;
+  if (s?.fridge != null) return "fridge";
+  if (s?.freezer != null && s.pantry == null) return "freezer";
+  if (s?.pantry != null) return "pantry";
+  return ["Meat & Seafood", "Eggs & Dairy", "Produce"].includes(food.category ?? "") ? "fridge" : "pantry";
+}
+
 // ── Expiry ───────────────────────────────────────────────────
 
 const daysBetween = (fromIso: string, toIso: string) => {

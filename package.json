@@ -17,7 +17,12 @@
     "db:seed-sql": "node scripts/gen-seed-sql.mjs"
   },
   "dependencies": {
+    "@ai-sdk/google": "^3.0.152",
+    "@ai-sdk/openai-compatible": "^2.0.96",
+    "@ai-sdk/provider": "^3.0.19",
+    "@ai-sdk/react": "^3.0.344",
     "@supabase/supabase-js": "^2.109.0",
+    "ai": "^6.0.341",
     "barcode-detector": "^3.2.5",
     "clsx": "^2.1.1",
     "dexie": "^4.4.7",
