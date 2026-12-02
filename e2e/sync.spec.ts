@@ -26,6 +26,7 @@ const list = (p: Page) => p.locator("main:visible");
 test.beforeAll(async ({ browser }) => {
   email = qaEmail("sync");
   ({ ctx: ctxA, page: A } = await device(browser));
+  await new Promise((r) => setTimeout(r, 1200)); // auth sends one code per address per second
   ({ ctx: ctxB, page: B } = await device(browser));
 });
 test.afterAll(async () => {

@@ -25,7 +25,7 @@ export function providerStatus(): ProviderStatus[] {
     { label: "Gemini", configured: !!env("GEMINI_API_KEY"), model: env("AI_PRIMARY_MODEL") ?? "gemini-flash-latest", env: "GEMINI_API_KEY" },
     { label: "Gemini Lite", configured: !!env("GEMINI_API_KEY"), model: env("AI_FALLBACK_MODEL") ?? "gemini-flash-lite-latest", env: "GEMINI_API_KEY" },
     { label: "Groq", configured: !!env("GROQ_API_KEY"), model: env("GROQ_MODEL") ?? "openai/gpt-oss-120b", env: "GROQ_API_KEY" },
-    { label: "OpenRouter", configured: !!env("OPENROUTER_API_KEY"), model: env("OPENROUTER_MODEL") ?? "meta-llama/llama-3.3-70b-instruct:free", env: "OPENROUTER_API_KEY" },
+    { label: "OpenRouter", configured: !!env("OPENROUTER_API_KEY"), model: env("OPENROUTER_MODEL") ?? "nvidia/nemotron-3-ultra-550b-a55b:free", env: "OPENROUTER_API_KEY" },
   ];
 }
 

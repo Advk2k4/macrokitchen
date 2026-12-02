@@ -16,14 +16,20 @@ export async function signIn(page: Page, email: string) {
     await page.getByPlaceholder("you@example.com").fill(email);
     await expect(btn).toBeEnabled({ timeout: 500 });
   }).toPass({ timeout: 20_000 });
-  await btn.click();
-  await expect(page.getByLabel("Sign-in code")).toBeVisible();
+  const inbox = async () => (await (await fetch(`${MAIL}/api/v1/search?query=to:${encodeURIComponent(email)}`)).json()).messages ?? [];
+  // signing the same address in twice (two "devices") must read the new email, not the earlier, used code
+  const before = new Set((await inbox()).map((m: { ID: string }) => m.ID));
+  // auth allows one code per address per second, so a quick second request can be refused: ask again
+  await expect(async () => {
+    if (await btn.isVisible()) await btn.click();
+    await expect(page.getByLabel("Sign-in code")).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000, intervals: [1200] });
   let code: string | undefined;
-  for (let i = 0; i < 20 && !code; i++) {
+  for (let i = 0; i < 25 && !code; i++) {
     await page.waitForTimeout(400);
-    const list = await (await fetch(`${MAIL}/api/v1/search?query=to:${encodeURIComponent(email)}`)).json();
-    if (!list.messages?.length) continue;
-    const msg = await (await fetch(`${MAIL}/api/v1/message/${list.messages[0].ID}`)).json();
+    const fresh = (await inbox()).find((m: { ID: string }) => !before.has(m.ID));
+    if (!fresh) continue;
+    const msg = await (await fetch(`${MAIL}/api/v1/message/${fresh.ID}`)).json();
     code = msg.HTML.match(/>\s*(\d{6})\s*</)?.[1];
   }
   if (!code) throw new Error("no OTP email");
