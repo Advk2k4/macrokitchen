@@ -17,7 +17,7 @@ export async function signIn(page: Page, email: string) {
     await expect(btn).toBeEnabled({ timeout: 500 });
   }).toPass({ timeout: 20_000 });
   await btn.click();
-  await expect(page.getByPlaceholder("123456")).toBeVisible();
+  await expect(page.getByLabel("Sign-in code")).toBeVisible();
   let code: string | undefined;
   for (let i = 0; i < 20 && !code; i++) {
     await page.waitForTimeout(400);
@@ -27,7 +27,7 @@ export async function signIn(page: Page, email: string) {
     code = msg.HTML.match(/>\s*(\d{6})\s*</)?.[1];
   }
   if (!code) throw new Error("no OTP email");
-  await page.getByPlaceholder("123456").fill(code);
+  await page.getByLabel("Sign-in code").fill(code);
   // six digits submit on their own
   await page.waitForURL(/\/today/);
 }

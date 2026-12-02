@@ -122,10 +122,14 @@ export default function LoginPage() {
               value={code}
               onChange={(e) => {
                 const v = e.target.value.replace(/\D/g, "");
+                // Codes are 6–8 digits depending on the Supabase project's setting (hosted defaults to 8), so
+                // don't submit at a fixed length while typing: only when a whole code is pasted or autofilled at
+                // once, or the longest possible code is typed. Otherwise the Sign in button submits.
+                const pasted = v.length - code.length > 1 && v.length >= 6;
                 setCode(v);
-                if (v.length === 6 && !busy) void verify(v);
+                if ((pasted || v.length === 8) && !busy) void verify(v);
               }}
-              placeholder="123456"
+              placeholder="Code"
               aria-label="Sign-in code"
               className="input text-center font-mono text-2xl tracking-[0.4em]"
             />
