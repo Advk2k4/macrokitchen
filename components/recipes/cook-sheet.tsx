@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Info, Loader2, Scale } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Info, Loader2, PackageMinus, Scale } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { MacroGrid, MacroLine } from "@/components/foods/macro-line";
 import { useSession } from "@/lib/auth/session-provider";
@@ -11,6 +12,9 @@ import { addLogs, createBatch, setRecipeYieldRatio, type Batch } from "@/lib/log
 import { batchExpiry, batchPortionByGrams, batchPortionByServings, roundSnap, slotForTime, SLOTS, updatedYieldRatio, type MealSlot } from "@/lib/log/engine";
 import { fmtFactor, recipeTotals, scaleIngredient, yieldRatio } from "@/lib/recipes/engine";
 import type { RecipeWithIngredients } from "@/lib/recipes/types";
+import { addToGrocery } from "@/lib/grocery/client";
+import { applyDeduction, listPantry } from "@/lib/pantry/client";
+import { planDeduction } from "@/lib/pantry/engine";
 import { cn } from "@/lib/utils";
 
 /**
@@ -49,6 +53,8 @@ function Body({ recipe, factor, onDone }: { recipe: RecipeWithIngredients; facto
   const [slot, setSlot] = useState<MealSlot>(slotForTime());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pantry = useLiveQuery(listPantry, []);
+  const [saved, setSaved] = useState<{ batch: Batch; kcal: number | null } | null>(null);
 
   const used = ings.map((i, k) => ({ ...i, raw_grams: parseFloat(grams[k]) || (Number(i.raw_grams) > 0 ? 0 : null) }));
   const { totals, rawGrams } = recipeTotals(used);
@@ -104,11 +110,27 @@ function Body({ recipe, factor, onDone }: { recipe: RecipeWithIngredients; facto
         ]);
         loggedKcal = row.kcal;
       }
-      onDone(batch, loggedKcal);
+      // Anything tracked in the pantry? Show the deduction sheet before finishing.
+      const usedLines = planDeduction(used.map((i) => ({ name: i.name, food_id: i.food_id, grams: Number(i.raw_grams) || 0 })), pantry ?? []);
+      if (usedLines.length) {
+        setSaved({ batch, kcal: loggedKcal });
+        setBusy(false);
+      } else onDone(batch, loggedKcal);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save the cook");
       setBusy(false);
     }
+  }
+
+  if (saved) {
+    return (
+      <DeductionStep
+        used={used.map((i) => ({ name: i.name, food_id: i.food_id, grams: Number(i.raw_grams) || 0 }))}
+        pantry={pantry ?? []}
+        householdId={household?.id ?? null}
+        onDone={() => onDone(saved.batch, saved.kcal)}
+      />
+    );
   }
 
   return (
@@ -214,6 +236,106 @@ function Body({ recipe, factor, onDone }: { recipe: RecipeWithIngredients; facto
       <button className="btn-primary w-full" disabled={!valid || busy} onClick={save}>
         {busy && <Loader2 className="size-4 animate-spin" />} Save batch{logNow && portionMacros ? " + log portion" : ""}
       </button>
+    </div>
+  );
+}
+
+type Used = { name: string; food_id: string | null; grams: number };
+
+/**
+ * Pantry deduction sheet: each tracked ingredient pre-filled with what comes off (soonest-expiring stock first).
+ * Adjust or skip any line; amounts below zero clamp to 0 and the item is marked low.
+ */
+function DeductionStep({ used, pantry, householdId, onDone }: { used: Used[]; pantry: Parameters<typeof planDeduction>[1]; householdId: string | null; onDone: () => void }) {
+  const initial = useMemo(() => planDeduction(used, pantry), [used, pantry]);
+  const [grams, setGrams] = useState<Record<string, string>>(() => Object.fromEntries(initial.map((l) => [l.food_id, String(l.grams)])));
+  const [skip, setSkip] = useState<Set<string>>(new Set());
+  const [listDepleted, setListDepleted] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const lines = planDeduction(
+    initial.filter((l) => !skip.has(l.food_id)).map((l) => ({ name: l.name, food_id: l.food_id, grams: parseFloat(grams[l.food_id]) || 0 })),
+    pantry,
+  );
+  const runsOut = lines.filter((l) => l.sources.some((s) => s.after <= 0.5));
+  const name = (id: string) => pantry.find((p) => p.id === id)?.location ?? "";
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      const depleted = await applyDeduction(lines);
+      if (listDepleted && depleted.length && householdId) {
+        await addToGrocery(householdId, depleted.map((d) => ({ name: d.name, food_id: d.food_id })), "out_of_stock");
+      }
+    } finally {
+      onDone();
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <PackageMinus className="size-4 text-brand" /> Take these off the pantry?
+        </h3>
+        <p className="mt-0.5 text-xs text-muted">Batch saved. Change an amount or untick anything you didn&apos;t take from home.</p>
+      </div>
+      <ul className="divide-y divide-border rounded-2xl border border-border">
+        {initial.map((l) => {
+          const on = !skip.has(l.food_id);
+          const now = lines.find((x) => x.food_id === l.food_id);
+          return (
+            <li key={l.food_id} className="px-3 py-2">
+              <div className="flex items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  aria-label={`Deduct ${l.name}`}
+                  className="size-4 accent-[var(--color-brand)]"
+                  checked={on}
+                  onChange={() => setSkip((s) => {
+                    const n = new Set(s);
+                    if (n.has(l.food_id)) n.delete(l.food_id);
+                    else n.add(l.food_id);
+                    return n;
+                  })}
+                />
+                <span className={cn("min-w-0 flex-1 truncate", !on && "text-muted line-through")}>{l.name}</span>
+                <input
+                  aria-label={`${l.name} grams to deduct`}
+                  inputMode="decimal"
+                  disabled={!on}
+                  className="input h-9 w-20 px-2 text-right tabular-nums"
+                  value={grams[l.food_id]}
+                  onChange={(e) => setGrams((g) => ({ ...g, [l.food_id]: e.target.value.replace(/[^\d.]/g, "") }))}
+                />
+                <span className="w-3 text-muted">g</span>
+              </div>
+              {on && now && (
+                <p className="ml-7 mt-0.5 text-[11px] text-muted tabular-nums">
+                  {now.sources.map((s) => `${name(s.itemId)} ${round(s.before)} → ${round(s.after)} g`).join(" · ")}
+                  {now.shortfall > 0 && <span className="text-amber-600"> · {round(now.shortfall)} g more than you had</span>}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {runsOut.length > 0 && (
+        <label className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-brand)]" checked={listDepleted} onChange={(e) => setListDepleted(e.target.checked)} />
+          <span>
+            Runs out: {runsOut.map((l) => l.name.split(",")[0]).join(", ")}. <strong>Add to the grocery list</strong>
+          </span>
+        </label>
+      )}
+      <div className="flex gap-2">
+        <button className="btn-secondary flex-1" disabled={busy} onClick={onDone}>
+          Skip
+        </button>
+        <button className="btn-primary flex-1" disabled={busy} onClick={confirm}>
+          {busy && <Loader2 className="size-4 animate-spin" />} Update pantry
+        </button>
+      </div>
     </div>
   );
 }

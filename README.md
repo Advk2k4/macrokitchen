@@ -14,7 +14,8 @@ Full spec: [docs/SPEC.md](docs/SPEC.md)
 | **M2** Recipes: raw-weight editor with food picker, per-serving / batch / per-100 g-cooked macros, scaler (servings, target cooked weight, "I have 450 g chicken"), compressed prep/plated/packaging photos, version history + restore | ✅ done locally |
 | **M3** Today: kcal ring + macro bars vs Standard/High target, My Foods quick-add, log foods / leftovers / combos / quick entries, edit + Undo, repeat yesterday, "Hit my protein", weight with 7-day average. "Log a cook" turns a weighed pot into a batch anyone in the household can log grams from. Targets, weekly schedule, day start and goal weight in Settings | ✅ done locally |
 | **M4** Offline-first sync: every screen reads a local IndexedDB copy, every change applies instantly and queues in an outbox, Realtime + delta pulls bring other devices' edits in under a second, airplane-mode edits sync when you're back (deletes too, via tombstones). Offline banner shows waiting changes; a change the server rejects is rolled back and reported | ✅ done locally |
-| M5 Pantry & grocery | next |
+| **M5** Pantry: Fridge / Freezer / Pantry tabs, exact grams or Have / Low / Out, add by search or barcode, auto-estimated expiry (opening shortens it), "Use it up first" with leftovers included. "Log a cook" ends with a deduction sheet (soonest-expiring stock first, clamps at 0 and offers the grocery list). Cook With What I Have ranks recipes by stock, expiring items and today's macros, scales to the protein you have, and adds missing items to the list | ✅ done locally |
+| M6 Grocery list screen, generator from the plan, stores, restock on check | next |
 
 ## Local development
 
@@ -99,6 +100,7 @@ lib/foods/           unit conversion + macro engine, USDA / Open Food Facts pars
 lib/recipes/         recipe totals + scaler (unit-tested), save via the atomic save_recipe RPC
 lib/log/             day totals, batch portions, protein suggestions, weight trend (unit-tested)
 lib/photos/          client-side compression (WebP/JPEG, 1600 px + 480 px thumb) and uploads
+lib/pantry/          expiry estimator, cook deduction, Cook With What I Have matcher (unit-tested)
 lib/sync/            offline-first sync: Dexie mirror, outbox, delta pull + tombstones, Realtime (unit-tested)
 public/sw.js         service worker (offline app shell)
 public/wasm/         barcode decoder (self-hosted so scanning works offline)

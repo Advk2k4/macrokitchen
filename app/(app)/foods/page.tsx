@@ -185,7 +185,7 @@ export default function FoodsPage() {
             </ul>
           )}
           <p className="mt-4 text-center text-xs text-muted">
-            Logging these to your day arrives in M3. Green badges are USDA lab data; grey ones are typical label values, so scan your exact product to replace them.
+            Green badges are USDA lab data; grey ones are typical label values, so scan your exact product to replace them.
           </p>
         </section>
       ) : (
