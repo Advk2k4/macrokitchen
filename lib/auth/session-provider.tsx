@@ -19,6 +19,32 @@ interface SessionState {
 
 const SessionContext = createContext<SessionState | null>(null);
 
+// Profile + household cached per user so the app opens offline (the session itself is in localStorage too).
+const CACHE_KEY = "macrokitchen-user-cache";
+interface UserCache {
+  userId: string;
+  profile: Profile;
+  households: Household[];
+  household: Household | null;
+  members: HouseholdMember[];
+}
+function readCache(userId: string): UserCache | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null") as UserCache | null;
+    return c?.userId === userId ? c : null;
+  } catch {
+    return null;
+  }
+}
+function writeCache(c: UserCache | null) {
+  try {
+    if (c) localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+    else localStorage.removeItem(CACHE_KEY);
+  } catch {
+    // storage full / private mode: offline boot just won't have a cache
+  }
+}
+
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [session, setSession] = useState<Session | null>(null);
@@ -33,8 +59,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setHousehold(null);
       setHouseholds([]);
       setMembers([]);
+      writeCache(null);
       return;
     }
+    const cached = readCache(s.user.id);
+    const applyCache = () => {
+      if (!cached) return false;
+      setProfile(cached.profile);
+      setHouseholds(cached.households);
+      setHousehold(cached.household);
+      setMembers(cached.members);
+      return true;
+    };
     const sb = getSupabase();
     const [{ data: p, error: pErr }, { data: hs }] = await Promise.all([
       sb.from("profiles").select("*").eq("user_id", s.user.id).maybeSingle<Profile>(),
@@ -44,6 +80,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     // Only when the query actually succeeded, so being offline never signs you out.
     if (!pErr && !p) {
       await sb.auth.signOut();
+      return;
+    }
+    if (pErr) {
+      // offline (or the API is unreachable): open with what we had last time
+      applyCache();
       return;
     }
     setProfile(p ?? null);
@@ -58,8 +99,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         .is("deleted_at", null)
         .order("created_at");
       setMembers((ms as HouseholdMember[]) ?? []);
+      writeCache({ userId: s.user.id, profile: p!, households: (hs as Household[]) ?? [], household: active, members: (ms as HouseholdMember[]) ?? [] });
     } else {
       setMembers([]);
+      writeCache({ userId: s.user.id, profile: p!, households: (hs as Household[]) ?? [], household: null, members: [] });
     }
   }, []);
 

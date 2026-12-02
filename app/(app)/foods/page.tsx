@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight, Database, Loader2, Plus, ScanBarcode, Search, Star, X } from "lucide-react";
 import { FoodRow, SkeletonList, UsdaBadge } from "@/components/foods/food-row";
 import { importCandidate, useFoodSearch } from "@/lib/foods/use-food-search";
@@ -14,7 +15,9 @@ import { useSession } from "@/lib/auth/session-provider";
 import { api } from "@/lib/api";
 import {
   addStaple,
+  cacheFood,
   deleteHouseholdFood,
+  getFoodByBarcode,
   getStaples,
   removeStaple,
   saveHouseholdFood,
@@ -28,7 +31,7 @@ import { macrosFor, round, toGrams } from "@/lib/foods/units";
 export default function FoodsPage() {
   const { session, household } = useSession();
   const [q, setQ] = useState("");
-  const [staples, setStaples] = useState<Staple[] | null>(null);
+  const staples = useLiveQuery(getStaples, []) ?? null;
   const [importing, setImporting] = useState<string | null>(null);
   const [selected, setSelected] = useState<FoodWithUnits | null>(null);
   const [formSeed, setFormSeed] = useState<FoodFormSeed | null>(null);
@@ -41,11 +44,6 @@ export default function FoodsPage() {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
   };
-
-  const loadStaples = useCallback(() => getStaples().then(setStaples).catch(() => setStaples([])), []);
-  useEffect(() => {
-    void loadStaples();
-  }, [loadStaples]);
 
   const stapleFor = (foodId: string) => staples?.find((s) => s.food_id === foodId);
 
@@ -65,9 +63,12 @@ export default function FoodsPage() {
   const handleDetected = useCallback(async (code: string) => {
     setScanBusy(true);
     try {
-      const r = await api<{ food: FoodWithUnits | null; from?: string }>(`/api/foods/barcode?code=${code}`);
+      // saved foods first (works offline), then Open Food Facts via the API
+      const local = await getFoodByBarcode(code);
+      const r = local ? { food: local } : await api<{ food: FoodWithUnits | null; from?: string }>(`/api/foods/barcode?code=${code}`);
       setScanning(false);
       if (r.food) {
+        if (!local) await cacheFood(r.food);
         setSelected(r.food);
       } else {
         setFormSeed({ barcode: code, note: `No database has ${code} yet. Enter it from the label once and it's saved for next time.` });
@@ -89,13 +90,11 @@ export default function FoodsPage() {
       await addStaple(session!.user.id, food, grams, unit, (staples?.length ?? 0) + 1);
       flash("Added to My Foods");
     }
-    await loadStaples();
     setSelected(null);
   }
 
   async function saveStapleAmount(staple: Staple, grams: number, unit: string | null) {
     await updateStaple(staple.id, grams, unit);
-    await loadStaples();
     flash("Default amount saved");
     setSelected(null);
   }
@@ -104,7 +103,6 @@ export default function FoodsPage() {
     const food = await saveHouseholdFood(household!.id, draft, existingId);
     flash(existingId ? "Food updated" : "Food saved");
     setSaved((prev) => [food, ...prev.filter((f) => f.id !== food.id)]);
-    await loadStaples();
     setSelected(food);
   }
 
@@ -112,7 +110,6 @@ export default function FoodsPage() {
     await deleteHouseholdFood(id);
     setSaved((prev) => prev.filter((f) => f.id !== id));
     setSelected(null);
-    await loadStaples();
     flash("Food deleted");
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronLeft, ChevronRight, Dumbbell, Footprints, Layers, Loader2, Plus, Repeat, Sparkles, Star } from "lucide-react";
 import { useSession } from "@/lib/auth/session-provider";
 import { addDays, isoDate, logicalDate, parseIso, WEEKDAYS } from "@/lib/dates";
@@ -14,6 +15,7 @@ import {
   deleteCombo,
   deleteLogs,
   deleteWeight,
+  ensureLogsLoaded,
   finishBatch,
   updateBatch,
   getLogs,
@@ -33,6 +35,8 @@ import {
   type NewLog,
 } from "@/lib/log/client";
 import { batchPortionByGrams, isWeighed, proteinSuggestions, remaining, roundSnap, slotForTime, SLOTS, sumSnaps, type MealSlot, type WeightPoint } from "@/lib/log/engine";
+import { restoreRows } from "@/lib/sync/mutate";
+import type { Row } from "@/lib/sync/schema";
 import { PageHeader } from "@/components/page-header";
 import { MacroLine } from "@/components/foods/macro-line";
 import { MacroSummary } from "@/components/today/macro-summary";
@@ -53,61 +57,36 @@ export default function TodayPage() {
   const [date, setDate] = useState(todayIso);
   const isToday = date === todayIso;
 
-  const [targets, setTargets] = useState<NutritionTarget[]>([]);
-  const [schedule, setSchedule] = useState<TrainingDay[]>([]);
-  const [override, setOverrideState] = useState<DayType | null>(null);
-  const [logs, setLogs] = useState<FoodLog[] | null>(null);
-  const [yLogs, setYLogs] = useState<FoodLog[]>([]);
-  const [staples, setStaples] = useState<Staple[]>([]);
-  const [batches, setBatches] = useState<Batch[]>([]);
-  const [combos, setCombos] = useState<Combo[]>([]);
-  const [weights, setWeights] = useState<WeightPoint[]>([]);
-  const [recent, setRecent] = useState<FoodWithUnits[]>([]);
+  // Everything below reads the local mirror and re-renders when it changes (local edits or synced ones)
+  const targets = useLiveQuery(getTargets, [], [] as NutritionTarget[]);
+  const schedule = useLiveQuery(getSchedule, [], [] as TrainingDay[]);
+  const staples = useLiveQuery(getStaples, [], [] as Staple[]);
+  const batches = useLiveQuery(listActiveBatches, [], [] as Batch[]);
+  const combos = useLiveQuery(listCombos, [], [] as Combo[]);
+  const weights = useLiveQuery(() => listWeights(addDays(todayIso, -35)), [todayIso], [] as WeightPoint[]);
+  const recent = useLiveQuery(
+    async () => {
+      const recentLogs = await getLogs(addDays(todayIso, -14), todayIso);
+      const ids = [...new Set(recentLogs.reverse().map((l) => l.food_id).filter(Boolean) as string[])].slice(0, 12);
+      return getFoodsByIds(ids);
+    },
+    [todayIso],
+    [] as FoodWithUnits[],
+  );
+  const dayLogs = useLiveQuery(() => getLogs(addDays(date, -1), date), [date]);
+  const override = useLiveQuery(() => getOverride(date), [date], null);
+  const logs = useMemo(() => dayLogs?.filter((x) => x.log_date === date) ?? null, [dayLogs, date]);
+  const yLogs = useMemo(() => dayLogs?.filter((x) => x.log_date !== date) ?? [], [dayLogs, date]);
+
   const [addSlot, setAddSlot] = useState<MealSlot | null>(null);
   const [addBatch, setAddBatch] = useState<Batch | null>(null);
   const [editing, setEditing] = useState<FoodLog | null>(null);
-  const [savingDay, setSavingDay] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const { flash, node: toastNode } = useToast();
 
-  const reloadBatches = useCallback(() => listActiveBatches().then(setBatches).catch(() => {}), []);
-  const reloadCombos = useCallback(() => listCombos().then(setCombos).catch(() => {}), []);
-
-  // Things that don't depend on the selected day
+  // Days older than what's synced on this device load from the server on demand
   useEffect(() => {
-    let cancelled = false;
-    const since = addDays(todayIso, -35);
-    Promise.all([getTargets(), getSchedule(), getStaples(), listWeights(since), getLogs(addDays(todayIso, -14), todayIso)]).then(async ([t, s, st, w, recentLogs]) => {
-      if (cancelled) return;
-      setTargets(t);
-      setSchedule(s);
-      setStaples(st);
-      setWeights(w);
-      const ids = [...new Set(recentLogs.reverse().map((l) => l.food_id).filter(Boolean) as string[])].slice(0, 12);
-      const foods = await getFoodsByIds(ids);
-      if (!cancelled) setRecent(foods);
-    });
-    Promise.resolve().then(() => {
-      void reloadBatches();
-      void reloadCombos();
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [todayIso, reloadBatches, reloadCombos]);
-
-  // The selected day (and the day before, for "repeat yesterday")
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([getLogs(addDays(date, -1), date), getOverride(date)]).then(([l, o]) => {
-      if (cancelled) return;
-      setLogs(l.filter((x) => x.log_date === date));
-      setYLogs(l.filter((x) => x.log_date !== date));
-      setOverrideState(o);
-    });
-    return () => {
-      cancelled = true;
-    };
+    void ensureLogsLoaded(addDays(date, -1));
   }, [date]);
 
   const weekday = parseIso(date).getDay();
@@ -129,31 +108,20 @@ export default function TodayPage() {
 
   async function setDayType(next: DayType) {
     if (!uid || next === dayType) return;
-    setSavingDay(true);
-    try {
-      const value = next === scheduled ? null : next;
-      await setOverride(uid, date, value);
-      setOverrideState(value);
-    } finally {
-      setSavingDay(false);
-    }
+    await setOverride(uid, date, next === scheduled ? null : next);
   }
 
   async function logRows(rows: NewLog[], label: string, opts: { closeSheet?: boolean } = { closeSheet: true }) {
     if (!uid) return;
     try {
       const added = await addLogs(uid, rows);
-      setLogs((prev) => [...(prev ?? []), ...added]);
       if (opts.closeSheet) {
         setAddSlot(null);
         setAddBatch(null);
       }
-      if (added.some((a) => a.batch_id)) void reloadBatches();
       const kcal = Math.round(sumSnaps(added).kcal);
       flash(`Logged ${label.length > 28 ? label.slice(0, 26) + "…" : label} · ${kcal} kcal`, async () => {
         await deleteLogs(added.map((a) => a.id));
-        setLogs((prev) => (prev ?? []).filter((l) => !added.some((a) => a.id === l.id)));
-        if (added.some((a) => a.batch_id)) void reloadBatches();
       });
     } catch (e) {
       flash(e instanceof Error ? e.message : "Couldn't log that");
@@ -172,22 +140,16 @@ export default function TodayPage() {
   }
 
   async function removeEntry(e: FoodLog) {
-    await deleteLogs([e.id]);
-    setLogs((prev) => (prev ?? []).filter((l) => l.id !== e.id));
+    const removed = await deleteLogs([e.id]);
     setEditing(null);
-    if (e.batch_id) void reloadBatches();
     flash(`Deleted ${e.name.split(",")[0]}`, async () => {
-      await restoreLogs([e.id]);
-      setLogs((prev) => [...(prev ?? []), e].sort((a, b) => a.created_at.localeCompare(b.created_at)));
-      if (e.batch_id) void reloadBatches();
+      await restoreLogs(removed);
     });
   }
 
   async function saveEntry(e: FoodLog, patch: Partial<FoodLog>) {
-    const updated = await updateLog(e.id, patch);
-    setLogs((prev) => (prev ?? []).map((l) => (l.id === e.id ? updated : l)));
+    await updateLog(e.id, patch);
     setEditing(null);
-    if (e.batch_id) void reloadBatches();
     flash("Entry updated");
   }
 
@@ -222,7 +184,6 @@ export default function TodayPage() {
     const name = prompt("Name this combo", items.map((i) => i.name.split(",")[0]).join(" + ").slice(0, 60));
     if (!name?.trim()) return;
     await createCombo(uid, name.trim(), slot, items.map((i) => ({ food_id: i.food_id!, grams: i.grams! })), combos.length + 1);
-    await reloadCombos();
     flash(`Saved combo “${name.trim()}”`);
   }
 
@@ -230,7 +191,6 @@ export default function TodayPage() {
     if (!uid) return;
     if (kg == null) await deleteWeight(uid, date);
     else await saveWeight(uid, date, kg);
-    setWeights(await listWeights(addDays(todayIso, -35)));
     flash(kg == null ? "Weight removed" : `Saved ${kg} kg`);
   }
 
@@ -277,7 +237,7 @@ export default function TodayPage() {
                   key={v}
                   role="radio"
                   aria-checked={dayType === v}
-                  disabled={!targets.length || savingDay}
+                  disabled={!targets.length}
                   onClick={() => void setDayType(v)}
                   className={cn("flex min-h-10 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all", dayType === v ? "bg-surface text-brand shadow-sm" : "text-muted")}
                 >
@@ -439,13 +399,11 @@ export default function TodayPage() {
             }}
             onFreeze={async (b) => {
               await updateBatch(b.id, { location: "freezer", expires_on: addDays(isoDate(new Date()), 60) });
-              await reloadBatches();
               flash(`${b.name} moved to the freezer`);
             }}
             onFinish={async (b) => {
-              await finishBatch(b.id);
-              await reloadBatches();
-              flash(`${b.name} finished`);
+              const done = await finishBatch(b.id);
+              flash(`${b.name} finished`, done ? () => restoreRows("batches", [done as unknown as Row]) : undefined);
             }}
           />
 
@@ -475,7 +433,6 @@ export default function TodayPage() {
         onLog={(rows, label) => logRows(rows, label)}
         onDeleteCombo={async (c) => {
           await deleteCombo(c.id);
-          await reloadCombos();
           flash("Combo deleted");
         }}
       />

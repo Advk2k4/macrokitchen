@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  batchDeltas,
   batchExpiry,
   batchPortionByGrams,
   batchPortionByServings,
@@ -117,5 +118,24 @@ describe("weight trend", () => {
   it("week-over-week change", () => {
     // prev window ends 11-24: 87.4, 87.0, 86.9 → 87.1
     expect(weeklyChange(pts, "2026-12-01")).toBeCloseTo(-0.73, 2);
+  });
+});
+
+describe("batchDeltas (local mirror of the leftovers trigger)", () => {
+  const l = (batch_id: string | null, grams: number | null, servings: number | null = null, deleted_at: string | null = null) => ({ batch_id, grams, servings, deleted_at });
+  it("draws down on insert and returns on delete / soft delete", () => {
+    expect(batchDeltas(null, l("b", 200))).toEqual([{ batchId: "b", g: -200, s: 0 }]);
+    expect(batchDeltas(l("b", 200), null)).toEqual([{ batchId: "b", g: 200, s: 0 }]);
+    expect(batchDeltas(l("b", 200), l("b", 200, null, "now"))).toEqual([{ batchId: "b", g: 200, s: 0 }]);
+    expect(batchDeltas(l("b", 200, null, "now"), l("b", 200))).toEqual([{ batchId: "b", g: -200, s: 0 }]);
+  });
+  it("edits move the difference; switching batch returns to the old one", () => {
+    expect(batchDeltas(l("b", 180), l("b", 150))).toEqual([{ batchId: "b", g: 30, s: 0 }]);
+    expect(batchDeltas(l("a", 100, 1), l("b", 50, 0.5))).toEqual([
+      { batchId: "a", g: 100, s: 1 },
+      { batchId: "b", g: -50, s: -0.5 },
+    ]);
+    expect(batchDeltas(l(null, 100), l(null, 120))).toEqual([]);
+    expect(batchDeltas(l("b", 100), l("b", 100))).toEqual([]);
   });
 });

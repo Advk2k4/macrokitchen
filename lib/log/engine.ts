@@ -192,3 +192,32 @@ export function weeklyChange(points: WeightPoint[], asOf: string): number | null
   if (now == null || prev == null) return null;
   return round(now - prev, 2);
 }
+
+// ── Local mirror of the food_logs → batches trigger ─────────
+
+export interface BatchDrawLike {
+  batch_id: string | null;
+  grams: number | null;
+  servings: number | null;
+  deleted_at?: string | null;
+}
+
+/**
+ * How a log change moves batch leftovers (same rules as the food_log_batch_remaining trigger), so the
+ * device can update the leftover locally before the server confirms. Positive = returned to the batch.
+ */
+export function batchDeltas(before: BatchDrawLike | null, after: BatchDrawLike | null): { batchId: string; g: number; s: number }[] {
+  const draw = (l: BatchDrawLike | null) => (l && l.batch_id && !l.deleted_at ? { g: l.grams ?? 0, s: l.servings ?? 0 } : { g: 0, s: 0 });
+  const o = draw(before);
+  const n = draw(after);
+  const ob = before?.batch_id ?? null;
+  const nb = after?.batch_id ?? null;
+  const out: { batchId: string; g: number; s: number }[] = [];
+  if (ob && ob !== nb) {
+    if (o.g || o.s) out.push({ batchId: ob, g: o.g, s: o.s });
+    if (nb && (n.g || n.s)) out.push({ batchId: nb, g: -n.g, s: -n.s });
+    return out;
+  }
+  if (nb && (o.g !== n.g || o.s !== n.s)) out.push({ batchId: nb, g: o.g - n.g, s: o.s - n.s });
+  return out;
+}

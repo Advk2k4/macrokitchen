@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { getDB } from "@/lib/sync/schema";
 import { ChefHat, Clock, Plus, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { SkeletonList } from "@/components/foods/food-row";
@@ -20,10 +22,9 @@ const NO_FILTER: Filter = { effort: "all", protein: null, equipment: null, maxMi
 
 export default function RecipesPage() {
   const { session, household } = useSession();
-  const [recipes, setRecipes] = useState<RecipeWithIngredients[] | null>(null);
-  const [photos, setPhotos] = useState<Photo[]>([]);
+  const recipes = useLiveQuery(listRecipes, []) ?? null;
+  const photos = useLiveQuery(async () => listPhotos("recipe", (await getDB().t("recipes").toCollection().primaryKeys()) as string[]), [], [] as Photo[]);
   const [urls, setUrls] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -36,24 +37,18 @@ export default function RecipesPage() {
     setTimeout(() => setToast((t) => (t?.msg === msg ? null : t)), undo ? 6000 : 2500);
   }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const list = await listRecipes();
-      setRecipes(list);
-      const ph = await listPhotos("recipe", list.map((r) => r.id));
-      setPhotos(ph);
-      const paths = ph.flatMap((p) => [p.storage_path, p.thumb_path].filter(Boolean) as string[]);
-      if (paths.length) setUrls(await signedUrls(paths));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't load recipes");
-      setRecipes((r) => r ?? []);
-    }
-  }, []);
-
+  // Signed URLs for photo thumbnails (online only; offline shows the placeholder)
+  const photoPaths = useMemo(() => photos.flatMap((p) => [p.storage_path, p.thumb_path].filter(Boolean) as string[]), [photos]);
   useEffect(() => {
-    Promise.resolve().then(load);
-  }, [load, household?.id]);
+    if (!photoPaths.length) return;
+    let cancelled = false;
+    signedUrls(photoPaths)
+      .then((u) => !cancelled && setUrls((prev) => ({ ...prev, ...u })))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [photoPaths]);
 
   const proteins = useMemo(() => [...new Set((recipes ?? []).map((r) => r.protein_source).filter(Boolean) as string[])].sort(), [recipes]);
   const shown = useMemo(() => {
@@ -113,8 +108,6 @@ export default function RecipesPage() {
           )}
         </div>
       </div>
-
-      {error && <p className="mb-3 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
       {recipes === null ? (
         <SkeletonList rows={4} />
@@ -179,42 +172,28 @@ export default function RecipesPage() {
         }}
         onDuplicate={async (r) => {
           const id = await duplicateRecipe(household!.id, r);
-          await load();
           setOpenId(id);
           flash("Duplicated");
         }}
         onDelete={async (r) => {
-          await deleteRecipe(r.id);
+          const removed = await deleteRecipe(r.id);
           setOpenId(null);
-          await load();
           flash(`Deleted “${r.title}”`, async () => {
-            await restoreDeletedRecipe(r.id);
-            await load();
+            if (removed) await restoreDeletedRecipe(removed);
             setToast(null);
           });
         }}
         onRestore={async (r, v) => {
           await restoreVersion(household!.id, r, v);
-          await load();
           flash("Version restored");
         }}
         onUpload={async (r, file, kind) => {
           const p = await uploadPhoto({ file, householdId: household!.id, userId: session!.user.id, entityType: "recipe", entityId: r.id, kind });
-          const u = await signedUrls([p.storage_path, p.thumb_path!]);
-          setUrls((prev) => ({ ...prev, ...u }));
-          setPhotos((prev) => [...prev, p]);
-          if (!r.cover_photo_id && kind === "plated") {
-            await setCoverPhoto(r.id, p.id);
-            await load();
-          }
+          if (!r.cover_photo_id && kind === "plated") await setCoverPhoto(r.id, p.id);
         }}
         onDeletePhoto={async (p) => {
           await deletePhoto(p);
-          if (open?.cover_photo_id === p.id) {
-            await setCoverPhoto(open.id, null);
-            await load();
-          }
-          setPhotos((prev) => prev.filter((x) => x.id !== p.id));
+          if (open?.cover_photo_id === p.id) await setCoverPhoto(open.id, null);
         }}
         onCook={(r, factor) => {
           setOpenId(null);
@@ -222,7 +201,6 @@ export default function RecipesPage() {
         }}
         onSetCover={async (r, p) => {
           await setCoverPhoto(r.id, p.id);
-          await load();
         }}
       />
 
@@ -232,7 +210,6 @@ export default function RecipesPage() {
         onClose={() => setCook(null)}
         onDone={async (b, kcal) => {
           setCook(null);
-          await load();
           flash(kcal != null ? `Batch saved · logged ${Math.round(kcal)} kcal` : `Batch saved: ${b.cooked_yield_g ? `${Math.round(b.cooked_yield_g)} g` : `${b.servings} servings`} in the ${b.location}`);
         }}
       />
@@ -243,7 +220,6 @@ export default function RecipesPage() {
         onSaved={async (id) => {
           const wasEdit = !!editor?.id;
           setEditor(null);
-          await load();
           setOpenId(id);
           flash(wasEdit ? "Recipe updated" : "Recipe saved");
         }}

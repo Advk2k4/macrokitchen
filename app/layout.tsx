@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "@/lib/auth/session-provider";
+import { SyncProvider } from "@/lib/sync/provider";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -29,7 +30,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
       <body className="min-h-dvh">
-        <SessionProvider>{children}</SessionProvider>
+        <SessionProvider>
+          <SyncProvider>{children}</SyncProvider>
+        </SessionProvider>
         <ServiceWorkerRegister />
       </body>
     </html>

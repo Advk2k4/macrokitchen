@@ -13,7 +13,8 @@ Full spec: [docs/SPEC.md](docs/SPEC.md)
 | **M1** Foods: USDA search, Open Food Facts + USDA barcode lookup, camera scanner, label entry, My Foods, 84 starter foods | ✅ done locally |
 | **M2** Recipes: raw-weight editor with food picker, per-serving / batch / per-100 g-cooked macros, scaler (servings, target cooked weight, "I have 450 g chicken"), compressed prep/plated/packaging photos, version history + restore | ✅ done locally |
 | **M3** Today: kcal ring + macro bars vs Standard/High target, My Foods quick-add, log foods / leftovers / combos / quick entries, edit + Undo, repeat yesterday, "Hit my protein", weight with 7-day average. "Log a cook" turns a weighed pot into a batch anyone in the household can log grams from. Targets, weekly schedule, day start and goal weight in Settings | ✅ done locally |
-| M4 Offline-first sync (local database, outbox, realtime) | next |
+| **M4** Offline-first sync: every screen reads a local IndexedDB copy, every change applies instantly and queues in an outbox, Realtime + delta pulls bring other devices' edits in under a second, airplane-mode edits sync when you're back (deletes too, via tombstones). Offline banner shows waiting changes; a change the server rejects is rolled back and reported | ✅ done locally |
+| M5 Pantry & grocery | next |
 
 ## Local development
 
@@ -77,6 +78,14 @@ Do the same in Safari or Chrome on the Mac (Chrome: install icon in the address 
 Settings → Household → share the 8-character invite code. They sign in, then enter it under **Join a household**.
 Recipes, pantry, grocery list and meal plan are shared. Logs, weight, targets and chats stay private.
 
+## How sync works
+
+- **Reads** come from IndexedDB (`lib/sync/schema.ts`) through `useLiveQuery`, so screens open instantly and work offline.
+- **Writes** (`lib/sync/mutate.ts`) change the local copy and queue an op in the outbox in one transaction. The engine pushes the outbox in order; network errors retry with backoff, while errors the server will always reject (constraint, permission) drop the op, refetch the row and show a banner.
+- **Pulls** are deltas on `(updated_at, id)` with a 10 s overlap. Hard deletes reach other devices through the `deleted_rows` tombstone table. Rows with queued local changes are never overwritten by a pull.
+- **Realtime** is only a trigger: a change event schedules a debounced pull of that table (about 0.5 s end to end). A safety-net pull runs every 2 minutes (every 30 s if Realtime is down), on focus and on reconnect.
+- Food logs sync the last 30 days on a new device; older days load when you open them. USDA search, barcode lookups for new products, photo uploads and recipe version history need a connection.
+
 ## Project layout
 
 ```
@@ -90,6 +99,7 @@ lib/foods/           unit conversion + macro engine, USDA / Open Food Facts pars
 lib/recipes/         recipe totals + scaler (unit-tested), save via the atomic save_recipe RPC
 lib/log/             day totals, batch portions, protein suggestions, weight trend (unit-tested)
 lib/photos/          client-side compression (WebP/JPEG, 1600 px + 480 px thumb) and uploads
+lib/sync/            offline-first sync: Dexie mirror, outbox, delta pull + tombstones, Realtime (unit-tested)
 public/sw.js         service worker (offline app shell)
 public/wasm/         barcode decoder (self-hosted so scanning works offline)
 supabase/seed-data/  starter foods → `npm run db:seed-sql` regenerates the seed migration

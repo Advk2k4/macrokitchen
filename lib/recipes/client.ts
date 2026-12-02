@@ -1,41 +1,47 @@
 "use client";
 
+import { getFoodsByIds } from "@/lib/foods/client";
 import { getSupabase } from "@/lib/supabase/client";
+import { commit, newId, restoreRows, softDelete, updateRow } from "@/lib/sync/mutate";
+import { getDB, type Row } from "@/lib/sync/schema";
 import type { Recipe, RecipeDraft, RecipeIngredient, RecipeVersion, RecipeWithIngredients } from "./types";
 
-const SELECT = "*, recipe_ingredients(*, food:foods(*, food_units(*)))";
+// Recipes and ingredients come from the local mirror (call inside useLiveQuery). Versions are online-only.
 
-function normalize(r: RecipeWithIngredients): RecipeWithIngredients {
-  return {
+type IngRow = Omit<RecipeIngredient, "food"> & Row & { recipe_id: string };
+
+async function attach(recipes: Recipe[]): Promise<RecipeWithIngredients[]> {
+  if (!recipes.length) return [];
+  const d = getDB();
+  const ings = (await d.t("recipe_ingredients").where("recipe_id").anyOf(recipes.map((r) => r.id)).toArray()) as unknown as IngRow[];
+  const foods = await getFoodsByIds([...new Set(ings.map((i) => i.food_id).filter(Boolean) as string[])]);
+  const byFood = new Map(foods.map((f) => [f.id, f]));
+  const byRecipe = new Map<string, RecipeIngredient[]>();
+  for (const i of ings) byRecipe.set(i.recipe_id, [...(byRecipe.get(i.recipe_id) ?? []), { ...i, food: i.food_id ? (byFood.get(i.food_id) ?? null) : null }]);
+  return recipes.map((r) => ({
     ...r,
     base_servings: Number(r.base_servings) || 1,
-    typical_yield_ratio: r.typical_yield_ratio == null ? null : Number(r.typical_yield_ratio),
     steps: Array.isArray(r.steps) ? r.steps : [],
-    recipe_ingredients: [...(r.recipe_ingredients ?? [])]
-      .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
-      .map((i) => ({
-        ...i,
-        raw_grams: i.raw_grams == null ? null : Number(i.raw_grams),
-        display_qty: i.display_qty == null ? null : Number(i.display_qty),
-      })),
-  };
+    equipment: r.equipment ?? [],
+    tags: r.tags ?? [],
+    recipe_ingredients: (byRecipe.get(r.id) ?? []).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
+  }));
 }
 
-/** All household recipes with ingredients + foods. A personal recipe book is small enough to load in one go. */
+/** All household recipes with ingredients + foods, most recently edited first. */
 export async function listRecipes(): Promise<RecipeWithIngredients[]> {
-  const { data, error } = await getSupabase().from("recipes").select(SELECT).is("deleted_at", null).order("updated_at", { ascending: false });
-  if (error) throw error;
-  return ((data as RecipeWithIngredients[]) ?? []).map(normalize);
+  const rows = (await getDB().t("recipes").toArray()) as unknown as Recipe[];
+  return attach(rows.sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
 }
 
 export async function getRecipe(id: string): Promise<RecipeWithIngredients | null> {
-  const { data, error } = await getSupabase().from("recipes").select(SELECT).eq("id", id).maybeSingle();
-  if (error) throw error;
-  return data ? normalize(data as RecipeWithIngredients) : null;
+  const r = (await getDB().t("recipes").get(id)) as unknown as Recipe | undefined;
+  return r ? (await attach([r]))[0] : null;
 }
 
-function ingredientPayload(list: RecipeIngredient[]) {
-  return list.map(({ food_id, name, raw_grams, display_qty, display_unit, ingredient_group, optional, note }) => ({
+function ingredientPayload(list: (RecipeIngredient & { id: string })[]) {
+  return list.map(({ id, food_id, name, raw_grams, display_qty, display_unit, ingredient_group, optional, note }) => ({
+    id,
     food_id,
     name,
     raw_grams,
@@ -47,39 +53,63 @@ function ingredientPayload(list: RecipeIngredient[]) {
   }));
 }
 
-/** Saves recipe + ingredients + a version snapshot in one transaction (see save_recipe in the M2 migration). */
+/**
+ * Saves recipe + ingredients locally, and queues the save_recipe RPC (one transaction on the server,
+ * which also writes the version snapshot). Works offline; the id is generated here for new recipes.
+ */
 export async function saveRecipe(householdId: string, draft: RecipeDraft, existingId?: string, reason?: string): Promise<string> {
   const { ingredients, ...recipe } = draft;
-  const { data, error } = await getSupabase().rpc("save_recipe", {
-    p_household_id: householdId,
-    p_recipe: recipe,
-    p_ingredients: ingredientPayload(ingredients),
-    p_id: existingId ?? null,
-    p_reason: reason ?? null,
+  const id = existingId ?? newId();
+  const now = new Date().toISOString();
+  const ings = ingredients.filter((i) => i.name.trim()).map((i) => ({ ...i, id: i.id ?? newId() }));
+  await commit(["recipes", "recipe_ingredients"], async (d, queue) => {
+    const cur = (await d.t("recipes").get(id)) as unknown as Recipe | undefined;
+    const row = { ...(cur ?? { created_at: now, created_by: null }), ...recipe, title: recipe.title.trim(), id, household_id: householdId, updated_at: now, deleted_at: null };
+    await d.t("recipes").put(row as unknown as Row);
+    const old = (await d.t("recipe_ingredients").where("recipe_id").equals(id).toArray()) as unknown as IngRow[];
+    const keep = new Set(ings.map((i) => i.id));
+    const removed = old.filter((o) => !keep.has(o.id));
+    await d.t("recipe_ingredients").bulkDelete(removed.map((o) => o.id));
+    await d.t("recipe_ingredients").bulkPut(
+      ings.map(({ food: _f, ...i }, idx) => {
+        void _f;
+        return { ...i, name: i.name.trim(), household_id: householdId, recipe_id: id, sort: idx + 1, updated_at: now, created_at: now, deleted_at: null } as unknown as Row;
+      }),
+    );
+    queue(
+      { kind: "rpc", fn: "save_recipe", args: { p_household_id: householdId, p_recipe: recipe, p_ingredients: ingredientPayload(ings), p_id: id, p_reason: reason ?? null } },
+      [{ table: "recipes", id }, ...ings.map((i) => ({ table: "recipe_ingredients" as const, id: i.id })), ...removed.map((o) => ({ table: "recipe_ingredients" as const, id: o.id }))],
+      "Save recipe",
+    );
   });
-  if (error) throw error;
-  return data as string;
+  return id;
 }
 
 export function draftFrom(r: RecipeWithIngredients): RecipeDraft {
-  const rest: Partial<RecipeWithIngredients> = { ...r };
-  for (const k of ["id", "household_id", "created_by", "created_at", "updated_at", "recipe_ingredients"] as const) delete rest[k];
-  return { ...(rest as Omit<RecipeDraft, "ingredients">), ingredients: r.recipe_ingredients.map((i) => ({ ...i })) };
+  const rest: Record<string, unknown> = { ...r };
+  for (const k of ["id", "household_id", "created_by", "created_at", "updated_at", "deleted_at", "recipe_ingredients"]) delete rest[k];
+  const ingredients = r.recipe_ingredients.map((i) => {
+    const x: Record<string, unknown> = { ...i };
+    for (const k of ["recipe_id", "household_id", "created_at", "updated_at", "deleted_at"]) delete x[k];
+    return x as unknown as RecipeIngredient;
+  });
+  return { ...(rest as Omit<RecipeDraft, "ingredients">), ingredients };
 }
 
 export async function duplicateRecipe(householdId: string, r: RecipeWithIngredients): Promise<string> {
   const draft = draftFrom(r);
-  return saveRecipe(householdId, { ...draft, title: `${r.title} (copy)`, cover_photo_id: null }, undefined, `Copied from “${r.title}”`);
+  const ingredients = draft.ingredients.map((i) => ({ ...i, id: undefined }));
+  return saveRecipe(householdId, { ...draft, ingredients, title: `${r.title} (copy)`, cover_photo_id: null }, undefined, `Copied from “${r.title}”`);
 }
 
-export async function deleteRecipe(id: string) {
-  const { error } = await getSupabase().from("recipes").update({ deleted_at: new Date().toISOString() }).eq("id", id);
-  if (error) throw error;
+/** Soft delete; returns the removed row for Undo. */
+export async function deleteRecipe(id: string): Promise<Recipe | undefined> {
+  const [r] = await softDelete<Recipe & Row>("recipes", [id], "Delete recipe");
+  return r;
 }
 
-export async function restoreDeletedRecipe(id: string) {
-  const { error } = await getSupabase().from("recipes").update({ deleted_at: null }).eq("id", id);
-  if (error) throw error;
+export async function restoreDeletedRecipe(r: Recipe) {
+  await restoreRows("recipes", [r as Recipe & Row], "Undo");
 }
 
 export async function listVersions(recipeId: string): Promise<RecipeVersion[]> {
@@ -107,6 +137,5 @@ export async function restoreVersion(householdId: string, current: Recipe, v: Re
 
 /** Cover photo is presentation only, so it doesn't create a recipe version. */
 export async function setCoverPhoto(recipeId: string, photoId: string | null) {
-  const { error } = await getSupabase().from("recipes").update({ cover_photo_id: photoId }).eq("id", recipeId);
-  if (error) throw error;
+  await updateRow("recipes", recipeId, { cover_photo_id: photoId }, "Set cover photo");
 }

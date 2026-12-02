@@ -1,6 +1,8 @@
 "use client";
 
 import { getSupabase } from "@/lib/supabase/client";
+import { deleteRow, putLocal } from "@/lib/sync/mutate";
+import { getDB, type Row } from "@/lib/sync/schema";
 import type { Photo, PhotoKind } from "@/lib/recipes/types";
 import { compressImage } from "./compress";
 
@@ -31,22 +33,20 @@ export async function signedUrls(paths: string[]): Promise<Record<string, string
   return out;
 }
 
+/** Photo rows from the local mirror (call inside useLiveQuery). The images themselves need a connection. */
 export async function listPhotos(entityType: string, entityIds: string[]): Promise<Photo[]> {
   if (!entityIds.length) return [];
-  const { data, error } = await getSupabase()
-    .from("photos")
-    .select("*")
-    .eq("entity_type", entityType)
-    .in("entity_id", entityIds)
-    .is("deleted_at", null)
-    .order("created_at");
-  if (error) throw error;
-  return (data as Photo[]) ?? [];
+  const rows = (await getDB()
+    .t("photos")
+    .where("[entity_type+entity_id]")
+    .anyOf(entityIds.map((id) => [entityType, id]))
+    .toArray()) as unknown as Photo[];
+  return rows.sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
 const ext = (type: string) => (type === "image/webp" ? "webp" : "jpg");
 
-/** Compress in the browser, upload full + thumbnail, then record the photo row. */
+/** Compress in the browser, upload full + thumbnail, then record the photo row. Needs a connection. */
 export async function uploadPhoto(args: {
   file: File;
   householdId: string;
@@ -88,14 +88,17 @@ export async function uploadPhoto(args: {
     await sb.storage.from(BUCKET).remove([fullPath, thumbPath]);
     throw error;
   }
+  await putLocal("photos", [data as Row]);
   return data as Photo;
 }
 
+/** Removes the row (synced) and the files (best effort: offline leaves the files behind). */
 export async function deletePhoto(p: Photo) {
-  const sb = getSupabase();
-  const { error } = await sb.from("photos").delete().eq("id", p.id);
-  if (error) throw error;
-  await sb.storage.from(BUCKET).remove([p.storage_path, ...(p.thumb_path ? [p.thumb_path] : [])]);
+  await deleteRow("photos", p.id, "Delete photo");
+  await getSupabase()
+    .storage.from(BUCKET)
+    .remove([p.storage_path, ...(p.thumb_path ? [p.thumb_path] : [])])
+    .catch(() => {});
   urlCache.delete(p.storage_path);
   if (p.thumb_path) urlCache.delete(p.thumb_path);
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { Dumbbell, Footprints, Loader2 } from "lucide-react";
 import { useSession } from "@/lib/auth/session-provider";
 import { getSupabase } from "@/lib/supabase/client";
 import { getSchedule, getTargets, saveTarget, setScheduleDay } from "@/lib/log/client";
-import type { DayType, NutritionTarget, TrainingDay } from "@/lib/types";
+import type { DayType, TrainingDay } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -14,30 +15,24 @@ type Draft = Record<DayType, { kcal: string; protein_g: string; carbs_g: string;
 /** Daily targets for Standard / High-activity days, the weekly schedule, day rollover and goal weight. */
 export function TargetsSection({ onMessage }: { onMessage: (kind: "ok" | "err", text: string) => void }) {
   const { session, profile, refresh } = useSession();
-  const [targets, setTargets] = useState<NutritionTarget[] | null>(null);
-  const [schedule, setSchedule] = useState<TrainingDay[]>([]);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const targets = useLiveQuery(getTargets, []) ?? null;
+  const schedule = useLiveQuery(getSchedule, [], [] as TrainingDay[]);
+  const [edits, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [goal, setGoal] = useState(profile?.goal_weight_kg != null ? String(profile.goal_weight_kg) : "");
   const [rollover, setRollover] = useState(profile?.day_rollover_hour ?? 3);
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([getTargets(), getSchedule()]).then(([t, s]) => {
-      if (cancelled) return;
-      setTargets(t);
-      setSchedule(s);
-      const d = {} as Draft;
-      for (const dt of ["standard", "high"] as const) {
-        const x = t.find((y) => y.day_type === dt);
-        d[dt] = { kcal: String(x?.kcal ?? ""), protein_g: String(x?.protein_g ?? ""), carbs_g: String(x?.carbs_g ?? ""), fat_g: String(x?.fat_g ?? "") };
-      }
-      setDraft(d);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // The form starts from the stored targets; once you type, your edits win until saved
+  const draft: Draft | null = useMemo(() => {
+    if (edits) return edits;
+    if (!targets?.length) return null;
+    const d = {} as Draft;
+    for (const dt of ["standard", "high"] as const) {
+      const x = targets.find((y) => y.day_type === dt);
+      d[dt] = { kcal: String(x?.kcal ?? ""), protein_g: String(x?.protein_g ?? ""), carbs_g: String(x?.carbs_g ?? ""), fat_g: String(x?.fat_g ?? "") };
+    }
+    return d;
+  }, [edits, targets]);
 
   if (!targets || !draft) return <div className="h-40 animate-pulse rounded-2xl bg-foreground/5" />;
 
@@ -54,7 +49,7 @@ export function TargetsSection({ onMessage }: { onMessage: (kind: "ok" | "err", 
         const t = targets!.find((x) => x.day_type === dt);
         if (t && dirty(dt)) await saveTarget(t.id, { kcal: n(draft![dt].kcal), protein_g: n(draft![dt].protein_g), carbs_g: n(draft![dt].carbs_g), fat_g: n(draft![dt].fat_g) });
       }
-      setTargets(await getTargets());
+      setDraft(null);
       onMessage("ok", "Targets saved");
     } catch (e) {
       onMessage("err", e instanceof Error ? e.message : "Couldn't save targets");
@@ -66,10 +61,8 @@ export function TargetsSection({ onMessage }: { onMessage: (kind: "ok" | "err", 
   async function toggleDay(weekday: number) {
     const cur = schedule.find((s) => s.weekday === weekday)?.day_type ?? "standard";
     const next: DayType = cur === "high" ? "standard" : "high";
-    setSchedule((s) => s.map((x) => (x.weekday === weekday ? { ...x, day_type: next } : x)));
     try {
       await setScheduleDay(session!.user.id, weekday, next);
-      setSchedule(await getSchedule());
     } catch (e) {
       onMessage("err", e instanceof Error ? e.message : "Couldn't update schedule");
     }
@@ -117,7 +110,7 @@ export function TargetsSection({ onMessage }: { onMessage: (kind: "ok" | "err", 
                   inputMode="numeric"
                   className="input h-10 text-center tabular-nums"
                   value={draft[dt][k]}
-                  onChange={(e) => setDraft((d) => ({ ...d!, [dt]: { ...d![dt], [k]: e.target.value.replace(/\D/g, "") } }))}
+                  onChange={(e) => setDraft({ ...draft, [dt]: { ...draft[dt], [k]: e.target.value.replace(/\D/g, "") } })}
                 />
               ))}
             </Row>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { searchSavedFoods } from "./client";
+import { cacheFood, searchSavedFoods } from "./client";
 import type { FoodCandidate, FoodWithUnits } from "./types";
 
 /** Debounced search: saved foods first (instant), then USDA (network, rate-limited). Shared by Foods and the recipe food picker. */
@@ -63,5 +63,6 @@ export async function importCandidate(c: FoodCandidate): Promise<FoodWithUnits> 
     method: "POST",
     body: JSON.stringify({ source: c.source, ref: c.source_ref }),
   });
+  await cacheFood(food);
   return food;
 }
