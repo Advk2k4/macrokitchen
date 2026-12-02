@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { TargetsSection } from "@/components/settings/targets-section";
 import { StoresSection } from "@/components/settings/stores-section";
 import { AiSection } from "@/components/settings/ai-section";
+import { ExportSection } from "@/components/settings/export-section";
 
 export default function SettingsPage() {
   const { session, profile, household, households, members, refresh, signOut } = useSession();
@@ -205,6 +206,10 @@ export default function SettingsPage() {
 
       <Section title="Sous-chef (AI)" subtitle="Free-tier providers with automatic fallback, and your saved preferences.">
         <AiSection />
+      </Section>
+
+      <Section title="Your data" subtitle="Download a copy any time: everything as JSON, or your food log and weigh-ins as CSV for a spreadsheet.">
+        <ExportSection onMessage={(kind, text) => setMsg({ kind, text })} />
       </Section>
 
       <Section title="Join a household">

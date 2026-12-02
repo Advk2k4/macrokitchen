@@ -58,7 +58,7 @@ export function systemPrompt(profile: PromptProfile, memories: string[], ctx: Ch
     if (ctx.eaten) snap.push(`Eaten so far: ${fmt(ctx.eaten)}.`);
     if (ctx.left) snap.push(`Left today: ${fmt(ctx.left)}.`);
     if (ctx.expiring.length) snap.push(`Use soon: ${ctx.expiring.map((e) => `${e.name}${e.days == null ? "" : e.days <= 0 ? " (today)" : ` (${e.days} d)`}`).join(", ")}.`);
-    if (ctx.activeRecipe) snap.push(`The user opened chat from the recipe "${ctx.activeRecipe.title}" (id ${ctx.activeRecipe.id}).`);
+    if (ctx.activeRecipe) snap.push(`The user is cooking "${ctx.activeRecipe.title}" right now (recipe id ${ctx.activeRecipe.id}); "this", "it" or "the recipe" means that one. Look it up by id for its ingredients and steps. Keep answers short: they are mid-cook.`);
     parts.push(`Live snapshot:\n${snap.join("\n")}`);
   }
   return parts.join("\n\n");

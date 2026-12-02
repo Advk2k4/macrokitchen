@@ -26,20 +26,23 @@ export function CookSheet({
   factor,
   onClose,
   onDone,
+  onSaved,
 }: {
   recipe: RecipeWithIngredients | null;
   factor: number;
   onClose: () => void;
   onDone: (batch: Batch, loggedKcal: number | null) => void;
+  /** the batch is saved (the pantry step may still be showing) */
+  onSaved?: (batch: Batch, loggedKcal: number | null) => void;
 }) {
   return (
     <Sheet open={!!recipe} onClose={onClose} title={recipe ? `Log a cook: ${recipe.title}` : "Log a cook"}>
-      {recipe && <Body key={recipe.id + factor} recipe={recipe} factor={factor} onDone={onDone} />}
+      {recipe && <Body key={recipe.id + factor} recipe={recipe} factor={factor} onDone={onDone} onSaved={onSaved} />}
     </Sheet>
   );
 }
 
-function Body({ recipe, factor, onDone }: { recipe: RecipeWithIngredients; factor: number; onDone: (batch: Batch, loggedKcal: number | null) => void }) {
+function Body({ recipe, factor, onDone, onSaved }: { recipe: RecipeWithIngredients; factor: number; onDone: (batch: Batch, loggedKcal: number | null) => void; onSaved?: (batch: Batch, loggedKcal: number | null) => void }) {
   const { session, household, profile } = useSession();
   const ings = recipe.recipe_ingredients;
   const [grams, setGrams] = useState<string[]>(() => ings.map((i) => (Number(i.raw_grams) > 0 ? String(scaleIngredient(i, factor).grams) : "")));
@@ -110,6 +113,7 @@ function Body({ recipe, factor, onDone }: { recipe: RecipeWithIngredients; facto
         ]);
         loggedKcal = row.kcal;
       }
+      onSaved?.(batch, loggedKcal);
       // Anything tracked in the pantry? Show the deduction sheet before finishing.
       const usedLines = planDeduction(used.map((i) => ({ name: i.name, food_id: i.food_id, grams: Number(i.raw_grams) || 0 })), pantry ?? []);
       if (usedLines.length) {

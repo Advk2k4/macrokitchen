@@ -281,3 +281,9 @@ export async function setOverride(userId: string, date: string, dayType: DayType
     await upsertRow("day_overrides", { user_id: userId, date, day_type: dayType }, "Set day type");
   }
 }
+
+/** Day-type overrides in a date range (inclusive), date → type. */
+export async function listOverrides(from: string, to: string): Promise<Record<string, DayType>> {
+  const rows = await db().t("day_overrides").where("date").between(from, to, true, true).toArray();
+  return Object.fromEntries(rows.map((r) => [r.date as string, r.day_type as DayType]));
+}

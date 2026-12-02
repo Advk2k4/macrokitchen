@@ -19,7 +19,7 @@ Full spec: [docs/SPEC.md](docs/SPEC.md)
 | **M7** Weekly planner: Mon–Sun grid (stacked days on iPhone, 7 columns on a Mac with drag-and-drop), breakfast / lunch / dinner / snack, recipes, leftovers or notes, who's eating and servings. "Cook once, eat it again" spreads one prep over several meals (e.g. Mon–Wed lunches); cooking it from the plan makes the batch and links the later meals as leftovers. Planned kcal / protein per day against that day's target, Done / Skip, move, Repeat last week, and Grocery list straight from the week | ✅ done locally |
 | **M8** Sous-chef chat: free-tier AI only (Gemini Flash → Groq → OpenRouter `:free`, next one answers on a rate limit; "AI is resting" when all are busy). Knows today's macros left, your pantry, recipes, plan and grocery list. Can mark things out of stock, add to / check off the grocery list, update the pantry, log food and remember preferences, each with Undo. New recipes and edits come back as cards with macros calculated from your foods database and are only saved when you tap Save. History with search and pins; memories editable in Settings | ✅ done locally |
 | **M9** Photos and import: a nutrition-label photo fills the new-food form (check it, save, and it's a verified "Label scan" food); a fridge / freezer / pantry photo becomes a checklist that adds or updates stock, with Undo. Import recipes from a link (schema.org data first, no AI needed for most sites; YouTube from the description or, with Gemini, the video), pasted notes (several recipes split into a review queue) or screenshots. Lines are parsed and converted to grams from your foods, then open in the recipe editor with anything to check flagged. "Draft" on the planner fills empty slots from your own recipes towards each day's target; repeated recipes become cook-once preps | ✅ done locally |
-| M10 Cooking mode (wake lock, timers), weekly report, progress charts, polish | next |
+| **M10** Cooking mode: "Start cooking" on a recipe goes full screen with the screen kept awake, an ingredient checklist (mark anything **Out** or **Low**: the pantry updates and it goes on the grocery list, with Undo), one big step at a time, and tap-to-start timers read from the step text (several at once; they keep ringing if you minimize to ask the sous-chef, who knows what you're cooking). Done → weigh and log the batch, the pantry deduction, then a plated photo for the recipe cover. Progress: weigh-ins with the 7-day average, a goal line and a projected goal date; a weekly report (average calories and protein vs target, protein days hit, adherence by day type). Settings → Your data exports everything as JSON or the food log / weights as CSV. A daily Vercel Cron ping keeps the free Supabase project from pausing | ✅ done locally |
 
 ## Local development
 
@@ -64,7 +64,7 @@ npm run lint && npm run build
    ```
 5. **Project Settings → API:** copy the Project URL and the **publishable (anon)** key.
 
-> Supabase's built-in email sender only allows a few emails per hour. That's fine because you sign in once per device. Free projects pause after 7 days of no use; daily use keeps them awake.
+> Supabase's built-in email sender only allows a few emails per hour. That's fine because you sign in once per device. Free projects pause after 7 days of no use; the daily cron ping (step 3) keeps them awake even when you don't open the app.
 
 ### 2. USDA API key (free, instant)
 Sign up at https://fdc.nal.usda.gov/api-key-signup (an api.data.gov key, emailed immediately).
@@ -75,7 +75,8 @@ Without it the app uses USDA's shared `DEMO_KEY`, which allows only ~30 searches
 2. vercel.com → sign in with GitHub → Add New Project → import `macrokitchen` (Hobby plan).
 3. Environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
    `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API → secret key; server-only, used to cache foods), `USDA_API_KEY`,
-   `GEMINI_API_KEY` (and optionally `GROQ_API_KEY`, `OPENROUTER_API_KEY`) for the sous-chef. All free tiers, no card.
+   `GEMINI_API_KEY` (and optionally `GROQ_API_KEY`, `OPENROUTER_API_KEY`) for the sous-chef, and `CRON_SECRET` (any long random string: `openssl rand -hex 32`). All free tiers, no card.
+   `vercel.json` schedules `/api/cron/keepalive` once a day (Hobby allows daily crons), which runs one tiny query so Supabase never sees 7 idle days.
 4. Deploy, then put the resulting `https://….vercel.app` URL into Supabase's Site URL (step 1.3).
 
 ### 4. iPhone
@@ -111,6 +112,9 @@ lib/pantry/          expiry estimator, cook deduction, Cook With What I Have mat
 lib/grocery/         list generator, purchase-unit rounding, store/aisle grouping, restock-on-check (unit-tested)
 lib/plan/            weeks, batch-prep groups, planned macros per person, repeat a week (unit-tested)
 lib/ai/              provider fallback chain, chat tools (logged + undoable), prompts, food-name matching, label / fridge vision, week drafts
+lib/cooking/         cooking mode: timers from step text (unit-tested), session store, wake lock + alarm
+lib/progress/        weight moving average, goal projection, weekly report (unit-tested)
+app/api/cron/        daily keep-alive ping (CRON_SECRET)
 lib/import/          ingredient-line parser, JSON-LD / YouTube / notes extraction (unit-tested), safe page fetch, review queue
 lib/sync/            offline-first sync: Dexie mirror, outbox, delta pull + tombstones, Realtime (unit-tested)
 public/sw.js         service worker (offline app shell)

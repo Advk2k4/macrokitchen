@@ -16,6 +16,7 @@ import { inStock } from "@/lib/pantry/engine";
 import { getSupabase } from "@/lib/supabase/client";
 import { useSync } from "@/lib/sync/provider";
 import { cn } from "@/lib/utils";
+import { cookingRecipe } from "@/lib/cooking/store";
 
 type Msg = UIMessage<ChatMeta>;
 
@@ -49,7 +50,7 @@ export default function ChatPage() {
           const { data } = await getSupabase().auth.getSession();
           return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
         },
-        body: async () => ({ context: await buildContext(rollover).catch(() => null) }),
+        body: async () => ({ context: await buildContext(rollover, cookingRecipe()).catch(() => null) }),
       }),
     [rollover],
   );

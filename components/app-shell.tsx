@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/auth/session-provider";
 import { ALL_NAV, MORE_NAV, TAB_NAV } from "./nav-items";
 import { OfflineBanner } from "./offline-banner";
+import { CookingHost } from "./cooking/cooking-host";
 
 /** Screens that use the full width on a Mac (the week grid). */
 const WIDE = ["/plan"];
@@ -56,6 +57,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <main className={cn("mx-auto w-full flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-8", WIDE.some((p) => pathname.startsWith(p)) ? "max-w-6xl" : "max-w-3xl")}>{children}</main>
       </div>
+
+      <CookingHost />
 
       {/* iPhone tab bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/90 pb-safe backdrop-blur-lg md:hidden">

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChefHat, Clock, Copy, ExternalLink, History, Loader2, MoreHorizontal, Pencil, RotateCcw, Timer, Trash2 } from "lucide-react";
+import { ChefHat, Clock, Copy, ExternalLink, Flame, History, Loader2, MoreHorizontal, Pencil, RotateCcw, Timer, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { MacroGrid, MacroLine } from "@/components/foods/macro-line";
 import { RecipePhotos } from "./recipe-photos";
+import { cooking } from "@/lib/cooking/store";
 import { listVersions } from "@/lib/recipes/client";
 import {
   defaultAnchorIndex,
@@ -88,7 +89,7 @@ function MenuItem({ icon: Icon, label, onClick, danger }: { icon: typeof Pencil;
 
 type Mode = "servings" | "yield" | "anchor";
 
-function Detail({ recipe: r, photos, urls, onEdit, onRestore, onUpload, onDeletePhoto, onSetCover, onCook }: RecipeSheetProps & { recipe: RecipeWithIngredients }) {
+function Detail({ recipe: r, photos, urls, onClose, onEdit, onRestore, onUpload, onDeletePhoto, onSetCover, onCook }: RecipeSheetProps & { recipe: RecipeWithIngredients }) {
   const ings = r.recipe_ingredients;
   const base = recipeTotals(ings);
   const anchorDefault = defaultAnchorIndex(ings);
@@ -347,13 +348,24 @@ function Detail({ recipe: r, photos, urls, onEdit, onRestore, onUpload, onDelete
 
       <Versions recipe={r} onRestore={(v) => onRestore(r, v)} />
 
-      <div className="grid grid-cols-2 gap-2">
-        <button className="btn-secondary" onClick={() => onEdit(r)}>
-          <Pencil className="size-4" /> Edit
+      <div className="space-y-2">
+        <button
+          className="btn-primary min-h-12 w-full"
+          onClick={() => {
+            cooking.start(r, factor);
+            onClose();
+          }}
+        >
+          <Flame className="size-5" /> Start cooking{factor !== 1 ? ` (${fmtFactor(factor)})` : ""}
         </button>
-        <button className="btn-primary" onClick={() => onCook(r, factor)} disabled={base.rawGrams <= 0}>
-          <ChefHat className="size-4" /> Log a cook{factor !== 1 ? ` (${fmtFactor(factor)})` : ""}
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button className="btn-secondary" onClick={() => onEdit(r)}>
+            <Pencil className="size-4" /> Edit
+          </button>
+          <button className="btn-secondary" onClick={() => onCook(r, factor)} disabled={base.rawGrams <= 0}>
+            <ChefHat className="size-4" /> Log a cook
+          </button>
+        </div>
       </div>
     </div>
   );
