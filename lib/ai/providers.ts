@@ -4,7 +4,8 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { ChainLink } from "./fallback";
 import { mockModel } from "./mock-model";
 
-// All free tiers, no card: Gemini (Google AI Studio) → Groq → OpenRouter ":free" models.
+// All free tiers, no card: Gemini (Google AI Studio) → Gemini Flash-Lite on the same key (its own capacity pool, so
+// it usually answers when Flash is "experiencing high demand") → Groq → OpenRouter ":free" models.
 // Model ids live in env vars because free-tier model names change often.
 
 export interface ProviderStatus {
@@ -22,6 +23,7 @@ function env(name: string) {
 export function providerStatus(): ProviderStatus[] {
   return [
     { label: "Gemini", configured: !!env("GEMINI_API_KEY"), model: env("AI_PRIMARY_MODEL") ?? "gemini-flash-latest", env: "GEMINI_API_KEY" },
+    { label: "Gemini Lite", configured: !!env("GEMINI_API_KEY"), model: env("AI_FALLBACK_MODEL") ?? "gemini-flash-lite-latest", env: "GEMINI_API_KEY" },
     { label: "Groq", configured: !!env("GROQ_API_KEY"), model: env("GROQ_MODEL") ?? "llama-3.3-70b-versatile", env: "GROQ_API_KEY" },
     { label: "OpenRouter", configured: !!env("OPENROUTER_API_KEY"), model: env("OPENROUTER_MODEL") ?? "meta-llama/llama-3.3-70b-instruct:free", env: "OPENROUTER_API_KEY" },
   ];
@@ -32,9 +34,10 @@ export const mockEnabled = () => process.env.NODE_ENV !== "production" && env("A
 
 /** The chat chain, in order. Empty when nothing is configured. */
 export function chatChain(): ChainLink[] {
-  const [gemini, groq, openrouter] = providerStatus();
+  const [gemini, lite, groq, openrouter] = providerStatus();
   const chain: ChainLink[] = [];
   if (gemini.configured) chain.push({ label: gemini.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(gemini.model) });
+  if (lite.configured && lite.model !== gemini.model) chain.push({ label: lite.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(lite.model) });
   if (groq.configured) chain.push({ label: groq.label, model: createOpenAICompatible({ name: "groq", baseURL: "https://api.groq.com/openai/v1", apiKey: env("GROQ_API_KEY") })(groq.model) });
   if (openrouter.configured)
     chain.push({
@@ -50,9 +53,12 @@ export function chatChain(): ChainLink[] {
  * the free tier; Groq's Llama 4 Scout is a free vision fallback. OpenRouter only joins when a vision model is named.
  */
 export function visionChain(): ChainLink[] {
-  const [gemini, groq, openrouter] = providerStatus();
+  const [gemini, lite, groq, openrouter] = providerStatus();
   const chain: ChainLink[] = [];
-  if (gemini.configured) chain.push({ label: gemini.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(env("AI_VISION_MODEL") ?? gemini.model) });
+  const visionModel = env("AI_VISION_MODEL") ?? gemini.model;
+  if (gemini.configured) chain.push({ label: gemini.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(visionModel) });
+  // Flash-Lite reads images too
+  if (lite.configured && lite.model !== visionModel) chain.push({ label: lite.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(lite.model) });
   if (groq.configured)
     chain.push({ label: groq.label, model: createOpenAICompatible({ name: "groq", baseURL: "https://api.groq.com/openai/v1", apiKey: env("GROQ_API_KEY") })(env("GROQ_VISION_MODEL") ?? "meta-llama/llama-4-scout-17b-16e-instruct") });
   const orVision = env("OPENROUTER_VISION_MODEL");
