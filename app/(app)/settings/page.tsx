@@ -6,6 +6,7 @@ import { useSession } from "@/lib/auth/session-provider";
 import { getSupabase } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { TargetsSection } from "@/components/settings/targets-section";
+import { StoresSection } from "@/components/settings/stores-section";
 
 export default function SettingsPage() {
   const { session, profile, household, households, members, refresh, signOut } = useSession();
@@ -192,6 +193,12 @@ export default function SettingsPage() {
           <button className="mt-4 text-sm text-red-600 underline-offset-4 hover:underline dark:text-red-400" onClick={leave}>
             Leave this household
           </button>
+        </Section>
+      )}
+
+      {household && (
+        <Section title="Stores" subtitle="Grocery items are grouped by store. Rename the defaults or add your own.">
+          <StoresSection />
         </Section>
       )}
 

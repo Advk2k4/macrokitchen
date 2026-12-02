@@ -69,7 +69,7 @@ export interface RecipeVersion {
   created_at: string;
 }
 
-export type PhotoKind = "prep" | "plated" | "packaging";
+export type PhotoKind = "prep" | "plated" | "packaging" | "grocery_ref";
 
 export interface Photo {
   id: string;

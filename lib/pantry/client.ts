@@ -3,7 +3,7 @@
 import { getFoodsByIds } from "@/lib/foods/client";
 import type { Food, FoodWithUnits } from "@/lib/foods/types";
 import { isoDate } from "@/lib/dates";
-import { commit, deleteRow, insertRows, updateRow } from "@/lib/sync/mutate";
+import { commit, insertRows, softDelete, updateRow } from "@/lib/sync/mutate";
 import { getDB, type Row } from "@/lib/sync/schema";
 import { afterTake, estimateExpiry, type DeductionLine, type Location, type PantryLike, type StockStatus } from "./engine";
 
@@ -80,8 +80,9 @@ export async function updatePantryItem(item: PantryItem, patch: Partial<Pick<Pan
   await updateRow("pantry_items", item.id, patch as Partial<Row>, "Update pantry");
 }
 
+/** Soft delete, so Undo (restoreRows) can bring it back. */
 export async function removePantryItem(id: string) {
-  await deleteRow("pantry_items", id, "Remove from pantry");
+  await softDelete("pantry_items", [id], "Remove from pantry");
 }
 
 export const todayIso = () => isoDate(new Date());
