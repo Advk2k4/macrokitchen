@@ -8,6 +8,9 @@ import { useSession } from "@/lib/auth/session-provider";
 import { ALL_NAV, MORE_NAV, TAB_NAV } from "./nav-items";
 import { OfflineBanner } from "./offline-banner";
 
+/** Screens that use the full width on a Mac (the week grid). */
+const WIDE = ["/plan"];
+
 function isActive(pathname: string, href: string) {
   if (href === "/more") return MORE_NAV.some((i) => pathname.startsWith(i.href)) || pathname === "/more";
   return pathname === href || pathname.startsWith(href + "/");
@@ -51,7 +54,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="sticky top-0 z-30 pt-safe bg-background/80 backdrop-blur md:pt-0">
           <OfflineBanner />
         </div>
-        <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-8">{children}</main>
+        <main className={cn("mx-auto w-full flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-8", WIDE.some((p) => pathname.startsWith(p)) ? "max-w-6xl" : "max-w-3xl")}>{children}</main>
       </div>
 
       {/* iPhone tab bar */}

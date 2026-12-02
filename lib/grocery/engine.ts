@@ -81,6 +81,8 @@ export function qtyText(i: Pick<GItem, "qty_g" | "display_qty" | "display_unit">
 
 export interface PlanEntry {
   recipe_id: string | null;
+  /** set once the meal's batch is cooked: nothing left to buy for it */
+  batch_id?: string | null;
   servings: number;
   status: "planned" | "cooked" | "skipped";
   date: string;
@@ -116,7 +118,7 @@ export function plannedNeeds(
   const byId = new Map(recipes.map((r) => [r.id, r]));
   const need = new Map<string, Planned>();
   for (const e of entries) {
-    if (e.status !== "planned" || e.date < from || e.date > to || !e.recipe_id) continue;
+    if (e.status !== "planned" || e.date < from || e.date > to || !e.recipe_id || e.batch_id) continue;
     const r = byId.get(e.recipe_id);
     if (!r) continue;
     const k = (e.servings || 1) / (r.base_servings || 1);

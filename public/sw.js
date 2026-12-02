@@ -4,7 +4,7 @@
  * - Same-origin icons/images: stale-while-revalidate
  * - Supabase and other cross-origin calls, /api/*, non-GET: never touched (data sync is handled in-app)
  */
-const VERSION = "v7";
+const VERSION = "v8";
 const SHELL = `mk-shell-${VERSION}`;
 const STATIC = `mk-static-${VERSION}`;
 const RUNTIME = `mk-runtime-${VERSION}`;

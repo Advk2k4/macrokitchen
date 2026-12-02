@@ -39,7 +39,7 @@ function Body({ recipes, onGenerate, onAddRecipe }: { recipes: RecipeWithIngredi
   const [servText, setServText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const planned = useLiveQuery(
-    async () => (await getDB().t("meal_plan_entries").where("date").between(from, to, true, true).toArray()).filter((e) => e.status === "planned" && e.recipe_id).length,
+    async () => (await getDB().t("meal_plan_entries").where("date").between(from, to, true, true).toArray()).filter((e) => e.status === "planned" && e.recipe_id && !e.batch_id).length,
     [from, to],
     0,
   );

@@ -16,7 +16,8 @@ Full spec: [docs/SPEC.md](docs/SPEC.md)
 | **M4** Offline-first sync: every screen reads a local IndexedDB copy, every change applies instantly and queues in an outbox, Realtime + delta pulls bring other devices' edits in under a second, airplane-mode edits sync when you're back (deletes too, via tombstones). Offline banner shows waiting changes; a change the server rejects is rolled back and reported | ✅ done locally |
 | **M5** Pantry: Fridge / Freezer / Pantry tabs, exact grams or Have / Low / Out, add by search or barcode, auto-estimated expiry (opening shortens it), "Use it up first" with leftovers included. "Log a cook" ends with a deduction sheet (soonest-expiring stock first, clamps at 0 and offers the grocery list). Cook With What I Have ranks recipes by stock, expiring items and today's macros, scales to the protein you have, and adds missing items to the list | ✅ done locally |
 | **M6** Grocery list: split by store (Indian / Regular / your own) and aisle, quick add with saved-food suggestions, "Fill" from planned meals (scaled by servings, pantry stock subtracted, rounded up to packs) or from one recipe. Checking an item off restocks the pantry with a fresh expiry (Undo puts it back); items that run out in the pantry land here. Reference photos per item (kept on the food), notes, works offline and syncs live between phones | ✅ done locally |
-| M7 Weekly meal planner (drag recipes into days, batch cooking, plan → grocery list) | next |
+| **M7** Weekly planner: Mon–Sun grid (stacked days on iPhone, 7 columns on a Mac with drag-and-drop), breakfast / lunch / dinner / snack, recipes, leftovers or notes, who's eating and servings. "Cook once, eat it again" spreads one prep over several meals (e.g. Mon–Wed lunches); cooking it from the plan makes the batch and links the later meals as leftovers. Planned kcal / protein per day against that day's target, Done / Skip, move, Repeat last week, and Grocery list straight from the week | ✅ done locally |
+| M8 AI chat (free-tier providers with fallback, tools, Undo, preview cards) | next |
 
 ## Local development
 
@@ -103,6 +104,7 @@ lib/log/             day totals, batch portions, protein suggestions, weight tre
 lib/photos/          client-side compression (WebP/JPEG, 1600 px + 480 px thumb) and uploads
 lib/pantry/          expiry estimator, cook deduction, Cook With What I Have matcher (unit-tested)
 lib/grocery/         list generator, purchase-unit rounding, store/aisle grouping, restock-on-check (unit-tested)
+lib/plan/            weeks, batch-prep groups, planned macros per person, repeat a week (unit-tested)
 lib/sync/            offline-first sync: Dexie mirror, outbox, delta pull + tombstones, Realtime (unit-tested)
 public/sw.js         service worker (offline app shell)
 public/wasm/         barcode decoder (self-hosted so scanning works offline)
