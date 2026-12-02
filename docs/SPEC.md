@@ -275,6 +275,8 @@ Threads are persistent and searchable with Postgres full-text search. Older turn
 
 ## 9. Screens & UX
 
+**Routing rule:** no dynamic URL segments for signed-in screens. Details open as sheets (bottom sheet on iPhone, dialog on Mac), so every screen is a fixed route the service worker can precache for offline use.
+
 Bottom tab bar on iPhone, sidebar on Mac:
 
 1. **Today:** day-type pill (Standard / High, one tap to override), kcal ring plus P/C/F bars, remaining budget, staples quick-add bar, "repeat yesterday's breakfast", meal list, "Hit my protein" suggestions (deterministic: staples and batches that close the gap; AI ideas on request), weight entry.

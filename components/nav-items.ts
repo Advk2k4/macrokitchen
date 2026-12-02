@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  Carrot,
   ChefHat,
   LayoutGrid,
   LineChart,
@@ -22,6 +23,7 @@ export const ALL_NAV: NavItem[] = [
   { href: "/today", label: "Today", icon: Sun },
   { href: "/plan", label: "Plan", icon: CalendarDays },
   { href: "/recipes", label: "Recipes", icon: ChefHat },
+  { href: "/foods", label: "Foods", icon: Carrot },
   { href: "/pantry", label: "Pantry", icon: Refrigerator },
   { href: "/grocery", label: "Grocery", icon: ShoppingCart },
   { href: "/chat", label: "Sous-chef", icon: MessageCircle },

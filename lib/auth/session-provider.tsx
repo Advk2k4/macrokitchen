@@ -36,10 +36,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const sb = getSupabase();
-    const [{ data: p }, { data: hs }] = await Promise.all([
+    const [{ data: p, error: pErr }, { data: hs }] = await Promise.all([
       sb.from("profiles").select("*").eq("user_id", s.user.id).maybeSingle<Profile>(),
       sb.from("households").select("*").is("deleted_at", null).order("created_at"),
     ]);
+    // A token for an account that no longer exists (e.g. deleted user): sign out cleanly.
+    // Only when the query actually succeeded, so being offline never signs you out.
+    if (!pErr && !p) {
+      await sb.auth.signOut();
+      return;
+    }
     setProfile(p ?? null);
     setHouseholds((hs as Household[]) ?? []);
     const active = (hs as Household[] | null)?.find((h) => h.id === p?.active_household_id) ?? hs?.[0] ?? null;

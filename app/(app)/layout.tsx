@@ -1,21 +1,9 @@
-"use client";
+import { AppGate } from "@/components/app-gate";
 
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { useSession } from "@/lib/auth/session-provider";
-import { AppShell } from "@/components/app-shell";
-import { Splash } from "@/components/splash";
-import { NotConfigured } from "@/components/not-configured";
+// Signed-in screens render on the client after the session loads (local-first app),
+// so there's no server shell for Next's instant-navigation validator to check.
+export const instant = false;
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
-  const router = useRouter();
-  const { configured, loading, session } = useSession();
-
-  useEffect(() => {
-    if (configured && !loading && !session) router.replace("/login");
-  }, [configured, loading, session, router]);
-
-  if (!configured) return <NotConfigured />;
-  if (loading || !session) return <Splash />;
-  return <AppShell>{children}</AppShell>;
+  return <AppGate>{children}</AppGate>;
 }

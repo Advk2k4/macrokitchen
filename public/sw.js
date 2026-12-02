@@ -4,12 +4,12 @@
  * - Same-origin icons/images: stale-while-revalidate
  * - Supabase and other cross-origin calls, /api/*, non-GET: never touched (data sync is handled in-app)
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL = `mk-shell-${VERSION}`;
 const STATIC = `mk-static-${VERSION}`;
 const RUNTIME = `mk-runtime-${VERSION}`;
 
-const ROUTES = ["/today", "/plan", "/recipes", "/pantry", "/grocery", "/chat", "/progress", "/settings", "/more", "/login", "/"];
+const ROUTES = ["/today", "/plan", "/recipes", "/foods", "/pantry", "/grocery", "/chat", "/progress", "/settings", "/more", "/login", "/"];
 const ASSETS = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/apple-icon.png", "/icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -92,7 +92,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirst(request, RUNTIME));
     return;
   }
-  if (/\.(png|jpg|jpeg|webp|svg|ico|webmanifest|woff2?)$/.test(url.pathname)) {
+  if (/\.(png|jpg|jpeg|webp|svg|ico|webmanifest|woff2?|wasm)$/.test(url.pathname)) {
     event.respondWith(staleWhileRevalidate(request));
   }
 });

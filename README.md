@@ -10,7 +10,8 @@ Full spec: [docs/SPEC.md](docs/SPEC.md)
 | Milestone | State |
 |---|---|
 | **M0** Scaffold, schema + RLS, email-code auth, households, PWA shell | ✅ done locally · ⏳ cloud deploy (needs your accounts, see below) |
-| M1 Foods (USDA / Open Food Facts / barcode / My Foods) | next |
+| **M1** Foods: USDA search, Open Food Facts + USDA barcode lookup, camera scanner, label entry, My Foods, 84 starter foods | ✅ done locally |
+| M2 Recipes + macro engine + scaler + photos | next |
 
 ## Local development
 
@@ -55,17 +56,22 @@ npm run lint && npm run build
 
 > Supabase's built-in email sender only allows a few emails per hour. That's fine because you sign in once per device. Free projects pause after 7 days of no use; daily use keeps them awake.
 
-### 2. Vercel
-1. Push this repo to GitHub (private is fine).
-2. vercel.com → Add New Project → import the repo (Hobby plan).
-3. Environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+### 2. USDA API key (free, instant)
+Sign up at https://fdc.nal.usda.gov/api-key-signup (an api.data.gov key, emailed immediately).
+Without it the app uses USDA's shared `DEMO_KEY`, which allows only ~30 searches an hour.
+
+### 3. Vercel
+1. The repo is already on GitHub (private): `Advk2k4/macrokitchen`.
+2. vercel.com → sign in with GitHub → Add New Project → import `macrokitchen` (Hobby plan).
+3. Environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API → secret key; server-only, used to cache foods), `USDA_API_KEY`.
 4. Deploy, then put the resulting `https://….vercel.app` URL into Supabase's Site URL (step 1.3).
 
-### 3. iPhone
+### 4. iPhone
 Open the Vercel URL in **Safari** → Share → **Add to Home Screen**. Open it from the Home Screen and sign in with the emailed code.
 Do the same in Safari or Chrome on the Mac (Chrome: install icon in the address bar; Safari: File → Add to Dock).
 
-### 4. Inviting Shreeya / roommates
+### 5. Inviting Shreeya / roommates
 Settings → Household → share the 8-character invite code. They sign in, then enter it under **Join a household**.
 Recipes, pantry, grocery list and meal plan are shared. Logs, weight, targets and chats stay private.
 
@@ -76,7 +82,12 @@ app/(app)/*          signed-in screens (Today, Plan, Recipes, Pantry, Grocery, S
 app/login            email-code sign-in
 lib/                 supabase client, session provider, date helpers, types
 components/          app shell (sidebar + iPhone tab bar), shared UI
+app/(app)/foods      food search, barcode scan, label entry, My Foods
+app/api/foods/*      USDA search, import, barcode lookup (server-side, keys stay secret)
+lib/foods/           unit conversion + macro engine, USDA / Open Food Facts parsers (unit-tested)
 public/sw.js         service worker (offline app shell)
+public/wasm/         barcode decoder (self-hosted so scanning works offline)
+supabase/seed-data/  starter foods → `npm run db:seed-sql` regenerates the seed migration
 supabase/migrations  schema, RLS, RPCs, storage buckets
 scripts/             icon generator, auth/RLS smoke test
 ```
