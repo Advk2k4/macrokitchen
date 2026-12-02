@@ -2,13 +2,14 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ChefHat, Flame, ListPlus, Plus, Refrigerator, ScanBarcode, Snowflake, Soup, Warehouse } from "lucide-react";
+import { Camera, ChefHat, Flame, ListPlus, Plus, Refrigerator, ScanBarcode, Snowflake, Soup, Warehouse } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { SkeletonList } from "@/components/foods/food-row";
 import { FoodPicker } from "@/components/recipes/food-picker";
 import { BarcodeScanner } from "@/components/foods/barcode-scanner";
 import { CookSheet } from "@/components/recipes/cook-sheet";
 import { CookWithSheet } from "@/components/pantry/cook-with-sheet";
+import { FridgePhotoSheet } from "@/components/pantry/fridge-photo-sheet";
 import { PantryItemSheet, STATUSES, qtyLabel } from "@/components/pantry/pantry-item-sheet";
 import { useToast } from "@/components/toast";
 import { useSession } from "@/lib/auth/session-provider";
@@ -48,6 +49,7 @@ export default function PantryPage() {
   const [tab, setTab] = useState<Location>("fridge");
   const [picking, setPicking] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [photo, setPhoto] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [sheet, setSheet] = useState<{ kind: "add"; food: FoodWithUnits } | { kind: "edit"; item: PantryItem } | null>(null);
   const [matching, setMatching] = useState(false);
@@ -123,6 +125,9 @@ export default function PantryPage() {
         subtitle={items ? `${items.length} item${items.length === 1 ? "" : "s"}${batches.length ? ` · ${batches.length} leftover batch${batches.length === 1 ? "" : "es"}` : ""}${groceryCount ? ` · ${groceryCount} on the grocery list` : ""}` : "Fridge, freezer & pantry"}
         action={
           <div className="flex gap-2">
+            <button className="btn-secondary px-3.5" onClick={() => setPhoto(true)} aria-label="Update from a photo" title="Update from a photo">
+              <Camera className="size-5" />
+            </button>
             <button className="btn-secondary px-3.5" onClick={() => setScanning(true)} aria-label="Scan to add">
               <ScanBarcode className="size-5" />
             </button>
@@ -285,6 +290,19 @@ export default function PantryPage() {
           flash(`Removed ${item.name.split(",")[0]}`, () => restoreRows("pantry_items", [row as unknown as Row]));
         }}
       />
+      {household && (
+        <FridgePhotoSheet
+          open={photo}
+          onClose={() => setPhoto(false)}
+          householdId={household.id}
+          items={items ?? []}
+          initialPlace={tab}
+          onDone={(msg, undo) => {
+            setPhoto(false);
+            flash(msg, undo);
+          }}
+        />
+      )}
       <CookWithSheet
         open={matching}
         onClose={() => setMatching(false)}

@@ -164,3 +164,48 @@ export function cookFactor(e: PlanEntry, groups: Map<string, GroupInfo>, baseSer
   const servings = g ? g.totalServings : Number(e.servings || 1);
   return round(servings / (baseServings || 1), 3);
 }
+
+// ── AI week drafts ───────────────────────────────────────────
+
+/**
+ * Rows for an accepted draft. The same recipe planned again within `spanDays` of its first meal becomes one
+ * batch-prep group (cook once, eat again), so cooking it from the plan links the later meals as leftovers.
+ */
+export function draftEntries(
+  householdId: string,
+  draft: { date: string; slot: string; recipe_id: string; servings: number }[],
+  forUserIds: string[],
+  newGroupId: () => string,
+  spanDays = 2,
+): NewEntry[] {
+  const sorted = [...draft].sort(byDateSlot);
+  const open = new Map<string, { id: string; start: string; size: number }>();
+  const groupOf: (string | null)[] = [];
+  const groups: { id: string; size: number }[] = [];
+  for (const d of sorted) {
+    const g = open.get(d.recipe_id);
+    const days = g ? (parseIso(d.date).getTime() - parseIso(g.start).getTime()) / 86_400_000 : Infinity;
+    if (g && days <= spanDays) {
+      g.size++;
+      groupOf.push(g.id);
+    } else {
+      const fresh = { id: newGroupId(), start: d.date, size: 1 };
+      open.set(d.recipe_id, fresh);
+      groups.push(fresh);
+      groupOf.push(fresh.id);
+    }
+  }
+  const size = new Map(groups.map((g) => [g.id, g.size]));
+  return sorted.map((d, i) => ({
+    household_id: householdId,
+    date: d.date,
+    slot: d.slot,
+    recipe_id: d.recipe_id,
+    batch_id: null,
+    title: null,
+    servings: d.servings,
+    for_user_ids: forUserIds,
+    batch_group_id: (size.get(groupOf[i]!) ?? 0) > 1 ? groupOf[i] : null,
+    status: "planned" as PlanStatus,
+  }));
+}

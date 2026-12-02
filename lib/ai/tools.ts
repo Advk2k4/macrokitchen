@@ -1,26 +1,18 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { tool } from "ai";
 import { z } from "zod";
 import { addDays } from "@/lib/dates";
 import { macrosFor, round } from "@/lib/foods/units";
-import { restockFor, type GFood } from "@/lib/grocery/engine";
-import { daysLeft, defaultLocation, type PantryLike } from "@/lib/pantry/engine";
+import { restockFor } from "@/lib/grocery/engine";
+import { daysLeft, defaultLocation } from "@/lib/pantry/engine";
 import { divideMacros, recipeTotals, type EngineIngredient } from "@/lib/recipes/engine";
-import { bestMatch, matchScore, proposalMacros, searchTerms, type MatchedIngredient } from "./match";
+import { findFoods, insertLogged, matchFood, must, n, updateLogged, type FoodRow, type Pantry, type ToolCtx } from "./db";
+import { bestMatch, matchScore, proposalMacros, type MatchedIngredient } from "./match";
+
+export type { ToolCtx } from "./db";
 
 // Server-side tools for the sous-chef. They run with the user's own JWT (RLS applies), so the AI can only
 // touch what the user can. Every write is recorded in action_log so the chat can offer Undo.
-
-export interface ToolCtx {
-  db: SupabaseClient;
-  userId: string;
-  householdId: string;
-  today: string;
-}
-
-type FoodRow = GFood & { kcal: number; protein_g: number; carbs_g: number; fat_g: number; fiber_g: number; macro_relevant: boolean; density_g_per_ml: number | null; must_weigh?: boolean };
-type Pantry = PantryLike & { household_id: string };
 
 /** What a write tool returns: a sentence for the model and the UI, plus action ids the Undo button reverts. */
 export interface WriteResult {
@@ -28,51 +20,6 @@ export interface WriteResult {
   summary: string;
   actionIds: string[];
   details?: unknown;
-}
-
-const n = (v: unknown) => (v == null ? null : Number(v));
-
-async function must<T>(p: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
-  const { data, error } = await p;
-  if (error) throw new Error(error.message);
-  return data as T;
-}
-
-async function logAction(ctx: ToolCtx, action: string, table: string, rowId: string, before: unknown, after: unknown): Promise<string> {
-  const row = await must(ctx.db.from("action_log").insert({ user_id: ctx.userId, actor: "ai", action, table_name: table, row_id: rowId, before, after }).select("id").single());
-  return (row as unknown as { id: string }).id;
-}
-
-/** Insert / update a row and record it for Undo. */
-async function insertLogged(ctx: ToolCtx, action: string, table: string, values: Record<string, unknown>) {
-  const row = (await must(ctx.db.from(table).insert(values).select().single())) as Record<string, unknown> & { id: string };
-  return { row, actionId: await logAction(ctx, action, table, row.id, null, row) };
-}
-async function updateLogged(ctx: ToolCtx, action: string, table: string, before: Record<string, unknown> & { id: string }, patch: Record<string, unknown>) {
-  const row = (await must(ctx.db.from(table).update(patch).eq("id", before.id).select().single())) as Record<string, unknown> & { id: string };
-  return { row, actionId: await logAction(ctx, action, table, row.id, before, row) };
-}
-
-// ── Lookups ──────────────────────────────────────────────────
-
-const safeTerm = (t: string) => t.replace(/[^a-z0-9-]/g, "");
-
-async function findFoods(ctx: ToolCtx, query: string): Promise<FoodRow[]> {
-  const terms = searchTerms(query).map(safeTerm).filter((t) => t.length > 1);
-  if (!terms.length) return [];
-  const data = await must(
-    ctx.db
-      .from("foods")
-      .select("*, food_units(unit, grams, is_purchase_unit)")
-      .or(terms.map((t) => `name.ilike.%${t}%`).join(","))
-      .is("deleted_at", null)
-      .limit(60),
-  );
-  return ((data ?? []) as FoodRow[]).map((f) => ({ ...f, kcal: Number(f.kcal), protein_g: Number(f.protein_g), carbs_g: Number(f.carbs_g), fat_g: Number(f.fat_g), fiber_g: Number(f.fiber_g ?? 0) }));
-}
-
-async function matchFood(ctx: ToolCtx, name: string): Promise<FoodRow | null> {
-  return bestMatch(name, await findFoods(ctx, name));
 }
 
 async function pantryRows(ctx: ToolCtx): Promise<Pantry[]> {

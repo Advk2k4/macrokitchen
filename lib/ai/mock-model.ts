@@ -3,6 +3,7 @@
 // an API key. It is not an AI: anything else gets a canned reply.
 
 import type { LanguageModelV3, LanguageModelV3CallOptions, LanguageModelV3StreamPart } from "@ai-sdk/provider";
+import { heuristicRecipe, heuristicSplit } from "../import/extract";
 
 type Prompt = LanguageModelV3CallOptions["prompt"];
 
@@ -136,14 +137,72 @@ function script(prompt: Prompt): LanguageModelV3StreamPart[] {
   return text("I'm the development mock (AI_MOCK=1), not a real model. Add a free GEMINI_API_KEY to .env.local for real answers. I can act out the three example prompts: being lazy with chicken, running out of an ingredient, and saving a tweaked recipe.");
 }
 
+// ── Structured tasks (labels, fridge, import, plan drafts) ──
+
+function systemText(prompt: Prompt): string {
+  return prompt.map((m) => (m.role === "system" ? m.content : "")).join("\n");
+}
+
+/** Canned or rule-based JSON for each task, shaped like the real schemas. */
+function structured(prompt: Prompt): unknown {
+  const task = systemText(prompt).match(/TASK:(\w+)/)?.[1];
+  const msg = lastUserText(prompt);
+  const body = msg.includes("TEXT:\n") ? msg.slice(msg.indexOf("TEXT:\n") + 6) : msg;
+  const hasImage = prompt.some((m) => m.role === "user" && m.content.some((c) => c.type === "file"));
+
+  if (task === "label")
+    return { name: "Greek yogurt 0% (mock)", brand: null, basis: "serving", serving_g: 170, kcal: 90, protein_g: 18, carbs_g: 5, fat_g: 0, fiber_g: 0, sugar_g: 5, sodium_mg: 65, confidence: "high" };
+
+  if (task === "fridge")
+    return {
+      items: [
+        { name: "chicken breast", count: null, grams: 900, location: "fridge", low: false },
+        { name: "eggs", count: 10, grams: null, location: "fridge", low: false },
+        { name: "paneer", count: null, grams: 200, location: "fridge", low: false },
+        { name: "spinach", count: null, grams: 150, location: "fridge", low: true },
+        { name: "greek yogurt", count: null, grams: 500, location: "fridge", low: false },
+        { name: "mystery leftovers", count: null, grams: null, location: "fridge", low: false },
+      ],
+    };
+
+  if (task === "recipe") {
+    if (hasImage)
+      return { title: "Masala omelette (mock)", description: "Read from a screenshot by the dev mock.", servings: 1, prep_min: 5, cook_min: 5, cuisine: "Indian", ingredients: ["3 eggs", "1 small onion, chopped", "1 green chilli", "5 g ghee", "Salt to taste"], steps: ["Beat the eggs with the onion, chilli and salt.", "Cook in ghee until set."] };
+    const r = heuristicRecipe(body);
+    return { title: r.title, description: null, servings: r.servings ?? null, prep_min: null, cook_min: null, cuisine: null, ingredients: r.ingredients, steps: r.steps };
+  }
+
+  if (task === "split") {
+    // lines arrive numbered ("12: text"); split the un-numbered text and map titles back to line numbers
+    const lines = body.split("\n").map((l) => l.replace(/^\d+: /, ""));
+    const chunks = heuristicSplit(lines.join("\n"));
+    return { recipes: chunks.map((c) => ({ title: c.title, start_line: Math.max(1, lines.findIndex((l) => l.trim() === c.text.split("\n")[0].trim()) + 1) })) };
+  }
+
+  if (task === "plan") {
+    const p = JSON.parse(msg.slice(msg.indexOf("{"))) as { open_slots: string[]; recipes: string[] };
+    const menu = p.recipes.map((r) => ({ id: r.split(" | ")[0], protein: Number(r.match(/(\d+(?:\.\d+)?) g protein/)?.[1] ?? 0) })).sort((a, b) => b.protein - a.protein);
+    const entries = p.open_slots
+      .filter((k) => !k.endsWith("|snack") && !k.endsWith("|breakfast"))
+      .map((k, i) => {
+        const [date, slot] = k.split("|");
+        const r = menu[Math.floor(i / 2) % menu.length];
+        return { date, slot, recipe_id: r.id, servings_per_person: 1, why: i % 2 ? "batch-cooked, eaten twice" : "high protein" };
+      });
+    return { entries, summary: "Dev mock draft: your highest-protein recipes, each cooked once and eaten twice." };
+  }
+
+  return {};
+}
+
 export function mockModel(): LanguageModelV3 {
   return {
     specificationVersion: "v3",
     provider: "mock",
     modelId: "macrokitchen-dev-mock",
     supportedUrls: {},
-    async doGenerate() {
-      throw new Error("The dev mock only streams");
+    async doGenerate(options) {
+      return { content: [{ type: "text", text: JSON.stringify(structured(options.prompt)) }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] };
     },
     async doStream(options) {
       const parts = script(options.prompt);

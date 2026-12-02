@@ -44,3 +44,26 @@ export function chatChain(): ChainLink[] {
   if (!chain.length && mockEnabled()) chain.push({ label: "Mock (dev)", model: mockModel() });
   return chain;
 }
+
+/**
+ * Models that can read photos (labels, fridge shots, recipe screenshots), in order. Gemini Flash reads images on
+ * the free tier; Groq's Llama 4 Scout is a free vision fallback. OpenRouter only joins when a vision model is named.
+ */
+export function visionChain(): ChainLink[] {
+  const [gemini, groq, openrouter] = providerStatus();
+  const chain: ChainLink[] = [];
+  if (gemini.configured) chain.push({ label: gemini.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(env("AI_VISION_MODEL") ?? gemini.model) });
+  if (groq.configured)
+    chain.push({ label: groq.label, model: createOpenAICompatible({ name: "groq", baseURL: "https://api.groq.com/openai/v1", apiKey: env("GROQ_API_KEY") })(env("GROQ_VISION_MODEL") ?? "meta-llama/llama-4-scout-17b-16e-instruct") });
+  const orVision = env("OPENROUTER_VISION_MODEL");
+  if (openrouter.configured && orVision)
+    chain.push({ label: openrouter.label, model: createOpenAICompatible({ name: "openrouter", baseURL: "https://openrouter.ai/api/v1", apiKey: env("OPENROUTER_API_KEY"), headers: { "X-Title": "MacroKitchen" } })(orVision) });
+  if (!chain.length && mockEnabled()) chain.push({ label: "Mock (dev)", model: mockModel() });
+  return chain;
+}
+
+/** The Gemini model alone, for reading a YouTube video by URL (only Gemini can). */
+export function geminiVideoModel(): ChainLink | null {
+  const [gemini] = providerStatus();
+  return gemini.configured ? { label: gemini.label, model: createGoogleGenerativeAI({ apiKey: env("GEMINI_API_KEY") })(gemini.model) } : null;
+}

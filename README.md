@@ -18,7 +18,8 @@ Full spec: [docs/SPEC.md](docs/SPEC.md)
 | **M6** Grocery list: split by store (Indian / Regular / your own) and aisle, quick add with saved-food suggestions, "Fill" from planned meals (scaled by servings, pantry stock subtracted, rounded up to packs) or from one recipe. Checking an item off restocks the pantry with a fresh expiry (Undo puts it back); items that run out in the pantry land here. Reference photos per item (kept on the food), notes, works offline and syncs live between phones | ✅ done locally |
 | **M7** Weekly planner: Mon–Sun grid (stacked days on iPhone, 7 columns on a Mac with drag-and-drop), breakfast / lunch / dinner / snack, recipes, leftovers or notes, who's eating and servings. "Cook once, eat it again" spreads one prep over several meals (e.g. Mon–Wed lunches); cooking it from the plan makes the batch and links the later meals as leftovers. Planned kcal / protein per day against that day's target, Done / Skip, move, Repeat last week, and Grocery list straight from the week | ✅ done locally |
 | **M8** Sous-chef chat: free-tier AI only (Gemini Flash → Groq → OpenRouter `:free`, next one answers on a rate limit; "AI is resting" when all are busy). Knows today's macros left, your pantry, recipes, plan and grocery list. Can mark things out of stock, add to / check off the grocery list, update the pantry, log food and remember preferences, each with Undo. New recipes and edits come back as cards with macros calculated from your foods database and are only saved when you tap Save. History with search and pins; memories editable in Settings | ✅ done locally |
-| M9 Vision (labels, fridge), recipe import (URL / YouTube / bulk), AI week drafts | next |
+| **M9** Photos and import: a nutrition-label photo fills the new-food form (check it, save, and it's a verified "Label scan" food); a fridge / freezer / pantry photo becomes a checklist that adds or updates stock, with Undo. Import recipes from a link (schema.org data first, no AI needed for most sites; YouTube from the description or, with Gemini, the video), pasted notes (several recipes split into a review queue) or screenshots. Lines are parsed and converted to grams from your foods, then open in the recipe editor with anything to check flagged. "Draft" on the planner fills empty slots from your own recipes towards each day's target; repeated recipes become cook-once preps | ✅ done locally |
+| M10 Cooking mode (wake lock, timers), weekly report, progress charts, polish | next |
 
 ## Local development
 
@@ -109,7 +110,8 @@ lib/photos/          client-side compression (WebP/JPEG, 1600 px + 480 px thumb)
 lib/pantry/          expiry estimator, cook deduction, Cook With What I Have matcher (unit-tested)
 lib/grocery/         list generator, purchase-unit rounding, store/aisle grouping, restock-on-check (unit-tested)
 lib/plan/            weeks, batch-prep groups, planned macros per person, repeat a week (unit-tested)
-lib/ai/              provider fallback chain, chat tools (logged + undoable), prompts, food-name matching (unit-tested)
+lib/ai/              provider fallback chain, chat tools (logged + undoable), prompts, food-name matching, label / fridge vision, week drafts
+lib/import/          ingredient-line parser, JSON-LD / YouTube / notes extraction (unit-tested), safe page fetch, review queue
 lib/sync/            offline-first sync: Dexie mirror, outbox, delta pull + tombstones, Realtime (unit-tested)
 public/sw.js         service worker (offline app shell)
 public/wasm/         barcode decoder (self-hosted so scanning works offline)

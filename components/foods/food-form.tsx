@@ -7,6 +7,8 @@ import { CATEGORIES, type FoodWithUnits } from "@/lib/foods/types";
 import { guessCategory, guessStore, shelfLifeFor } from "@/lib/foods/categorize";
 import { atwaterCheck, perServingToPer100, round } from "@/lib/foods/units";
 import type { FoodDraft } from "@/lib/foods/client";
+import type { LabelReading } from "@/lib/import/types";
+import { LabelPhotoButton } from "./label-photo-button";
 import { cn } from "@/lib/utils";
 
 export interface FoodFormSeed {
@@ -17,6 +19,8 @@ export interface FoodFormSeed {
   barcode?: string;
   name?: string;
   note?: string;
+  /** values read from a label photo, to check before saving */
+  label?: LabelReading;
 }
 
 interface Props {
@@ -42,8 +46,9 @@ function Form({ seed, onClose, onSave, onDelete }: Props & { seed: FoodFormSeed 
   const base = seed.editing ?? seed.copyOf;
   const s = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(round(Number(v), 2)));
 
-  const [name, setName] = useState(base?.name ?? seed.name ?? "");
-  const [brand, setBrand] = useState(base?.brand ?? "");
+  const lab = seed.label;
+  const [name, setName] = useState(base?.name ?? lab?.name ?? seed.name ?? "");
+  const [brand, setBrand] = useState(base?.brand ?? lab?.brand ?? "");
   const [barcode, setBarcode] = useState(base?.barcode ?? seed.barcode ?? "");
   const [category, setCategory] = useState(base?.category ?? "");
   const [store, setStore] = useState(base?.default_store ?? "");
@@ -53,15 +58,34 @@ function Form({ seed, onClose, onSave, onDelete }: Props & { seed: FoodFormSeed 
   const [density, setDensity] = useState(s(base?.density_g_per_ml));
 
   // New foods default to label entry (per serving); existing ones show their per-100 g values
-  const [mode, setMode] = useState<"serving" | "100g">(base ? "100g" : "serving");
-  const [serving, setServing] = useState<Num>("");
-  const [kcal, setKcal] = useState<Num>(s(base?.kcal));
-  const [protein, setProtein] = useState<Num>(s(base?.protein_g));
-  const [carbs, setCarbs] = useState<Num>(s(base?.carbs_g));
-  const [fat, setFat] = useState<Num>(s(base?.fat_g));
-  const [fiber, setFiber] = useState<Num>(s(base?.fiber_g));
-  const [sugar, setSugar] = useState<Num>(s(base?.sugar_g));
-  const [sodium, setSodium] = useState<Num>(s(base?.sodium_mg));
+  const vals = base ?? lab;
+  const [mode, setMode] = useState<"serving" | "100g">(base ? "100g" : lab?.basis === "100g" ? "100g" : "serving");
+  const [serving, setServing] = useState<Num>(s(lab?.serving_g));
+  const [kcal, setKcal] = useState<Num>(s(vals?.kcal));
+  const [protein, setProtein] = useState<Num>(s(vals?.protein_g));
+  const [carbs, setCarbs] = useState<Num>(s(vals?.carbs_g));
+  const [fat, setFat] = useState<Num>(s(vals?.fat_g));
+  const [fiber, setFiber] = useState<Num>(s(vals?.fiber_g));
+  const [sugar, setSugar] = useState<Num>(s(vals?.sugar_g));
+  const [sodium, setSodium] = useState<Num>(s(vals?.sodium_mg));
+  const [fromLabel, setFromLabel] = useState<LabelReading | null>(lab ?? null);
+
+  /** Fill the form from a label photo (new foods only); the user still checks and saves. */
+  function applyLabel(r: LabelReading) {
+    if (r.name && !name.trim()) setName(r.name);
+    if (r.brand && !brand.trim()) setBrand(r.brand);
+    setMode(r.basis === "100g" ? "100g" : "serving");
+    setServing(s(r.serving_g));
+    setKcal(s(r.kcal));
+    setProtein(s(r.protein_g));
+    setCarbs(s(r.carbs_g));
+    setFat(s(r.fat_g));
+    setFiber(s(r.fiber_g));
+    setSugar(s(r.sugar_g));
+    setSodium(s(r.sodium_mg));
+    setFromLabel(r);
+    setError(null);
+  }
   const [units, setUnits] = useState(
     (base?.food_units ?? []).map((u) => ({ unit: u.unit, grams: String(u.grams), is_purchase_unit: u.is_purchase_unit })),
   );
@@ -124,6 +148,7 @@ function Form({ seed, onClose, onSave, onDelete }: Props & { seed: FoodFormSeed 
       default_store: store || guessStore(name, brand),
       shelf_life: base?.shelf_life ?? shelfLifeFor(effectiveCategory),
       units: unitRows,
+      ...(fromLabel && !seed.editing ? { source: "ai_label" as const, verified: true } : {}),
     };
     setBusy(true);
     try {
@@ -139,6 +164,19 @@ function Form({ seed, onClose, onSave, onDelete }: Props & { seed: FoodFormSeed 
   return (
     <div className="space-y-5 pb-2">
       {seed.note && <p className="rounded-xl bg-brand/10 px-4 py-3 text-sm text-brand">{seed.note}</p>}
+      {!base &&
+        (fromLabel ? (
+          <div className={cn("flex items-start gap-2 rounded-xl px-4 py-3 text-sm", fromLabel.confidence === "low" ? "bg-amber-500/10 text-amber-800 dark:text-amber-300" : "bg-brand/10 text-brand")}>
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span className="flex-1">
+              {fromLabel.confidence === "low" ? "The photo was hard to read. " : "Read from your label photo. "}Check every number against the label, then save.
+              {fromLabel.provider && <span className="block text-xs opacity-70">via {fromLabel.provider}</span>}
+            </span>
+            <LabelPhotoButton compact label="Retake label photo" className="-my-1 shrink-0 p-1" onRead={applyLabel} onError={setError} />
+          </div>
+        ) : (
+          <LabelPhotoButton className="btn-secondary w-full" label="Fill from a label photo" onRead={applyLabel} onError={setError} />
+        ))}
 
       <div className="space-y-3">
         <Field label="Name">

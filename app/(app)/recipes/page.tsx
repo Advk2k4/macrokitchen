@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { getDB } from "@/lib/sync/schema";
-import { ChefHat, Clock, Plus, Search, X } from "lucide-react";
+import { ChefHat, Clock, Download, Plus, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { SkeletonList } from "@/components/foods/food-row";
 import { MacroLine } from "@/components/foods/macro-line";
 import { RecipeEditor, emptyDraft, type EditorSeed } from "@/components/recipes/recipe-editor";
 import { RecipeSheet } from "@/components/recipes/recipe-sheet";
 import { CookSheet } from "@/components/recipes/cook-sheet";
+import { ImportSheet } from "@/components/recipes/import-sheet";
+import { importQueue, useImportQueue } from "@/lib/import/queue";
+import type { ImportResult } from "@/lib/import/types";
 import { useSession } from "@/lib/auth/session-provider";
 import { deleteRecipe, draftFrom, duplicateRecipe, listRecipes, restoreDeletedRecipe, restoreVersion, setCoverPhoto } from "@/lib/recipes/client";
 import { deletePhoto, listPhotos, signedUrls, uploadPhoto } from "@/lib/photos/client";
@@ -28,7 +31,16 @@ export default function RecipesPage() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [editor, setEditor] = useState<EditorSeed | null>(null);
+  const [editor, setEditor] = useState<(EditorSeed & { queueId?: string; fromImport?: boolean }) | null>(null);
+  const [importing, setImporting] = useState(false);
+  const queue = useImportQueue();
+  const toReview = queue.filter((i) => i.status === "ready").length;
+
+  const VIA: Record<ImportResult["via"], string> = { "json-ld": "Imported from the recipe page", ai: "Read by the AI", notes: "Read line by line (no AI)", video: "Read from the video" };
+  function review(r: ImportResult, queueId?: string) {
+    setImporting(false);
+    setEditor({ draft: r.draft, key: queueId ?? `import-${Date.now()}`, queueId, fromImport: true, notice: { title: `${VIA[r.via]}${r.provider ? ` (via ${r.provider})` : ""}. Check it, then save.`, flags: r.flags } });
+  }
   const [cook, setCook] = useState<{ recipe: RecipeWithIngredients; factor: number } | null>(null);
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
 
@@ -75,11 +87,17 @@ export default function RecipesPage() {
     <>
       <PageHeader
         title="Recipes"
-        subtitle={recipes ? `${recipes.length} recipe${recipes.length === 1 ? "" : "s"} · raw-weight, macros auto-calculated` : "Lazy & Chef mode"}
+        subtitle={recipes ? `${recipes.length} recipe${recipes.length === 1 ? "" : "s"} · macros from raw weights` : "Lazy & Chef mode"}
         action={
-          <button className="btn-primary px-3.5" onClick={() => setEditor({ draft: emptyDraft() })}>
-            <Plus className="size-5" /> <span>New</span>
-          </button>
+          <div className="flex gap-2">
+            <button className="btn-secondary relative px-3.5" onClick={() => setImporting(true)}>
+              <Download className="size-5" /> <span>Import</span>
+              {toReview > 0 && <span className="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-white">{toReview}</span>}
+            </button>
+            <button className="btn-primary px-3.5" onClick={() => setEditor({ draft: emptyDraft() })}>
+              <Plus className="size-5" /> <span>New</span>
+            </button>
+          </div>
         }
       />
 
@@ -216,14 +234,29 @@ export default function RecipesPage() {
 
       <RecipeEditor
         seed={editor}
-        onClose={() => setEditor(null)}
+        onClose={() => {
+          // back to the review queue if that's where this came from
+          if (editor?.queueId) setImporting(true);
+          setEditor(null);
+        }}
         onSaved={async (id) => {
           const wasEdit = !!editor?.id;
+          const queueId = editor?.queueId;
           setEditor(null);
+          if (queueId) {
+            importQueue.mark(queueId, "saved");
+            const more = queue.some((i) => i.id !== queueId && (i.status === "ready" || i.status === "waiting" || i.status === "reading"));
+            if (more) {
+              setImporting(true);
+              flash("Recipe saved. Next one?");
+              return;
+            }
+          }
           setOpenId(id);
           flash(wasEdit ? "Recipe updated" : "Recipe saved");
         }}
       />
+      <ImportSheet open={importing} onClose={() => setImporting(false)} onReview={review} />
 
       {toast && (
         <div role="status" className="fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4 md:bottom-8">

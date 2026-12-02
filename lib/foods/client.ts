@@ -108,11 +108,14 @@ export async function removeStaple(id: string) {
 
 export type FoodDraft = Omit<Food, "id" | "household_id" | "source" | "source_ref" | "verified" | "updated_at"> & {
   units: Pick<FoodUnit, "unit" | "grams" | "is_purchase_unit">[];
+  /** new foods only: "ai_label" when the values were read from a label photo (and checked, so verified) */
+  source?: "custom" | "ai_label";
+  verified?: boolean;
 };
 
 /** Create or update a household food (custom, or a copy of a global one). Units are replaced wholesale. */
 export async function saveHouseholdFood(householdId: string, draft: FoodDraft, existingId?: string): Promise<FoodWithUnits> {
-  const { units, ...fields } = draft;
+  const { units, source, verified, ...fields } = draft;
   const id = existingId ?? newId();
   const now = new Date().toISOString();
   const clean = units
@@ -130,7 +133,7 @@ export async function saveHouseholdFood(householdId: string, draft: FoodDraft, e
         queue({ kind: "delete", table: "food_units", match: { id: u.id } }, [{ table: "food_units", id: u.id }], "Save food");
       }
     } else {
-      const row = { ...fields, id, household_id: householdId, source: "custom", source_ref: null, verified: false, created_at: now, updated_at: now, deleted_at: null } as FoodRow;
+      const row = { ...fields, id, household_id: householdId, source: source ?? "custom", source_ref: null, verified: verified ?? false, created_at: now, updated_at: now, deleted_at: null } as FoodRow;
       await foods.put(row);
       queue({ kind: "insert", table: "foods", row }, [{ table: "foods", id }], "Save food");
     }

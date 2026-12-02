@@ -3,7 +3,7 @@
 import { addDays } from "@/lib/dates";
 import { insertRows, newId, restoreRows, softDelete, updateRow, updateRows } from "@/lib/sync/mutate";
 import { getDB, type Row } from "@/lib/sync/schema";
-import { prepEntries, shiftEntries, type NewEntry, type PlanEntry } from "./engine";
+import { draftEntries, prepEntries, shiftEntries, type NewEntry, type PlanEntry } from "./engine";
 
 export type { PlanEntry } from "./engine";
 
@@ -49,4 +49,10 @@ export async function repeatWeek(householdId: string, fromStart: string, toStart
   const rows = shiftEntries(src, days, newId).map((r) => ({ ...r, household_id: householdId }));
   if (rows.length) await insertRows("meal_plan_entries", rows, "Repeat last week");
   return rows.length;
+}
+
+/** Plan an accepted AI draft in one go (repeated recipes become cook-once prep groups). */
+export async function addDraft(householdId: string, draft: { date: string; slot: string; recipe_id: string; servings: number }[], forUserIds: string[]) {
+  const rows = draftEntries(householdId, draft, forUserIds, newId);
+  return insertRows<PlanEntry & Row>("meal_plan_entries", rows, "Plan from a draft");
 }

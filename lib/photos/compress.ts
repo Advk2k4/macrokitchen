@@ -65,3 +65,26 @@ export async function compressImage(file: Blob, opts: { maxEdge?: number; thumbE
     if ("close" in src) src.close();
   }
 }
+
+/**
+ * A photo for the AI: JPEG (every free vision model reads it), longest edge ~1024 px so free-tier
+ * requests stay small, as a data URL for a JSON body.
+ */
+export async function aiImage(file: Blob, maxEdge = 1024): Promise<string> {
+  const src = await decode(file);
+  try {
+    const w0 = "naturalWidth" in src ? src.naturalWidth : src.width;
+    const h0 = "naturalHeight" in src ? src.naturalHeight : src.height;
+    const k = Math.min(1, maxEdge / Math.max(w0, h0));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w0 * k));
+    canvas.height = Math.max(1, Math.round(h0 * k));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas not available");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } finally {
+    if ("close" in src) src.close();
+  }
+}

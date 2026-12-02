@@ -4,7 +4,7 @@
 import { recipeTotals, divideMacros, type EngineIngredient } from "../recipes/engine";
 import { round, type Macros } from "../foods/units";
 
-const STOP = new Set(["raw", "fresh", "the", "a", "of", "and", "or", "with", "boneless", "skinless", "large", "small", "medium", "whole", "chopped", "sliced", "dried", "plain"]);
+const STOP = new Set(["raw", "fresh", "the", "a", "of", "and", "or", "with", "boneless", "skinless", "large", "small", "medium", "whole", "chopped", "sliced", "dried", "plain", "natural", "hot", "cold", "warm"]);
 
 /** Indian / common aliases → the word the foods table uses. */
 const ALIASES: Record<string, string> = {
@@ -30,6 +30,15 @@ const ALIASES: Record<string, string> = {
   chillies: "chili",
   chilli: "chili",
   chilies: "chili",
+  peppers: "pepper",
+  capsicum: "bell pepper",
+  double: "heavy",
+  aubergine: "eggplant",
+  courgette: "zucchini",
+  prawns: "shrimp",
+  mince: "ground",
+  yoghurt: "yogurt",
+  purée: "puree",
 };
 
 export function normalize(s: string): string {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plannedNeeds } from "../grocery/engine";
-import { batchPerServing, cookFactor, groupPos, groupsOf, plannedFor, prepEntries, shiftEntries, weekDays, weekLabel, weekStart, type PlanEntry } from "./engine";
+import { batchPerServing, cookFactor, draftEntries, groupPos, groupsOf, plannedFor, prepEntries, shiftEntries, weekDays, weekLabel, weekStart, type PlanEntry } from "./engine";
 
 let n = 0;
 const id = () => `id${++n}`;
@@ -98,5 +98,32 @@ describe("grocery generator and cooked preps", () => {
     const es = [entry({ batch_id: "b1" }), entry({ date: "2026-12-08" })];
     const need = plannedNeeds(es, [recipe], [], new Map([["chicken", { pantry_mode: "exact" as const }]]), "2026-12-07", "2026-12-13");
     expect(need[0].needG).toBe(200);
+  });
+});
+
+describe("draftEntries", () => {
+  it("groups a recipe repeated within two days into one prep, and leaves the rest alone", () => {
+    let n = 0;
+    const rows = draftEntries(
+      "h",
+      [
+        { date: "2026-12-09", slot: "dinner", recipe_id: "A", servings: 1 },
+        { date: "2026-12-07", slot: "lunch", recipe_id: "A", servings: 1 },
+        { date: "2026-12-08", slot: "lunch", recipe_id: "A", servings: 1 },
+        { date: "2026-12-07", slot: "dinner", recipe_id: "B", servings: 2 },
+        { date: "2026-12-12", slot: "lunch", recipe_id: "A", servings: 1 },
+      ],
+      ["u1"],
+      () => `g${++n}`,
+    );
+    expect(rows.map((r) => [r.date, r.slot, r.recipe_id, r.batch_group_id])).toEqual([
+      ["2026-12-07", "lunch", "A", "g1"],
+      ["2026-12-07", "dinner", "B", null],
+      ["2026-12-08", "lunch", "A", "g1"],
+      ["2026-12-09", "dinner", "A", "g1"],
+      ["2026-12-12", "lunch", "A", null],
+    ]);
+    expect(rows.every((r) => r.status === "planned" && r.for_user_ids[0] === "u1" && r.household_id === "h")).toBe(true);
+    expect(rows[1].servings).toBe(2);
   });
 });

@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { FoodSheet } from "@/components/foods/food-sheet";
 import { FoodForm, type FoodFormSeed } from "@/components/foods/food-form";
 import { BarcodeScanner } from "@/components/foods/barcode-scanner";
+import { LabelPhotoButton } from "@/components/foods/label-photo-button";
 import { MacroLine } from "@/components/foods/macro-line";
 import { SourceBadge } from "@/components/foods/source-badge";
 import { useSession } from "@/lib/auth/session-provider";
@@ -120,6 +121,7 @@ export default function FoodsPage() {
         subtitle="Search, scan, or add from a label"
         action={
           <div className="flex gap-2">
+            <LabelPhotoButton compact label="New food from a label photo" className="btn-secondary px-3.5" onRead={(label) => setFormSeed({ label })} onError={flash} />
             <button className="btn-secondary px-3.5" onClick={() => setFormSeed({})} aria-label="New food">
               <Plus className="size-5" />
               <span className="hidden sm:inline">New</span>

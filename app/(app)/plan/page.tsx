@@ -12,10 +12,12 @@ import {
   Package,
   Plus,
   ShoppingCart,
+  Sparkles,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { AddMealSheet, type MealBase } from "@/components/plan/add-meal-sheet";
 import { EntrySheet } from "@/components/plan/entry-sheet";
+import { DraftWeekSheet } from "@/components/plan/draft-week-sheet";
 import { CookSheet } from "@/components/recipes/cook-sheet";
 import { useToast } from "@/components/toast";
 import { useSession } from "@/lib/auth/session-provider";
@@ -28,6 +30,7 @@ import {
   type Batch,
 } from "@/lib/log/client";
 import {
+  addDraft,
   addMeals,
   linkBatch,
   listRange,
@@ -189,6 +192,7 @@ export default function PlanPage() {
   const [cooking, setCooking] = useState<PlanEntry | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [drafting, setDrafting] = useState(false);
   const { flash, node: toastNode } = useToast();
   const open = week.find((e) => e.id === openId) ?? null;
   const openGroup = open?.batch_group_id
@@ -268,6 +272,10 @@ export default function PlanPage() {
             : "Nothing planned yet"
         }
         action={
+          <div className="flex gap-2">
+          <button className="btn-secondary px-3.5" onClick={() => setDrafting(true)} disabled={!recipes.length} title="Draft the week with AI" aria-label="Draft the week with AI">
+            <Sparkles className="size-5" /> <span className="hidden sm:inline">Draft</span>
+          </button>
           <button
             className="btn-primary px-3.5"
             disabled={
@@ -304,8 +312,9 @@ export default function PlanPage() {
               }
             }}
           >
-            <ShoppingCart className="size-5" /> <span>Grocery list</span>
+            <ShoppingCart className="size-5" /> <span className="whitespace-nowrap">Grocery list</span>
           </button>
+          </div>
         }
       />
 
@@ -513,6 +522,24 @@ export default function PlanPage() {
         </p>
       )}
 
+      <DraftWeekSheet
+        open={drafting}
+        onClose={() => setDrafting(false)}
+        days={days}
+        today={today}
+        week={week}
+        members={members}
+        myId={myId}
+        targets={targetsByDay}
+        existing={(d) => plannedFor(week, d, myId, perEntry)}
+        perServing={(id) => perServing.get(id) ?? null}
+        onAccept={async (entries, forUserIds) => {
+          if (!household) return;
+          const rows = await addDraft(household.id, entries, forUserIds);
+          setDrafting(false);
+          flash(`Planned ${rows.length} meal${rows.length === 1 ? "" : "s"} from the draft`, async () => void (await removeEntries(rows.map((r) => r.id))));
+        }}
+      />
       <AddMealSheet
         target={adding}
         days={days}

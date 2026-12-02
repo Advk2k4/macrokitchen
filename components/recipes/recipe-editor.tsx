@@ -16,6 +16,10 @@ import { cn } from "@/lib/utils";
 export interface EditorSeed {
   draft: RecipeDraft;
   id?: string;
+  /** things to check, e.g. from an import ("2 ingredients need an amount") */
+  notice?: { title: string; flags: string[] };
+  /** remounts the form for each imported recipe */
+  key?: string;
 }
 
 export function emptyDraft(): RecipeDraft {
@@ -71,7 +75,7 @@ function gramsFor(r: Pick<Row, "qtyText" | "unit" | "food">): number | null {
 export function RecipeEditor({ seed, onClose, onSaved }: { seed: EditorSeed | null; onClose: () => void; onSaved: (id: string) => void }) {
   return (
     <Sheet open={!!seed} onClose={onClose} title={seed?.id ? "Edit recipe" : "New recipe"} size="lg">
-      {seed && <EditorBody key={seed.id ?? "new"} seed={seed} onSaved={onSaved} />}
+      {seed && <EditorBody key={seed.key ?? seed.id ?? "new"} seed={seed} onSaved={onSaved} />}
     </Sheet>
   );
 }
@@ -201,6 +205,25 @@ function EditorBody({ seed, onSaved }: { seed: EditorSeed; onSaved: (id: string)
 
   return (
     <div className="space-y-6">
+      {seed.notice && (
+        <div className="rounded-2xl bg-brand/10 px-4 py-3 text-sm">
+          <p className="font-semibold text-brand">{seed.notice.title}</p>
+          {seed.notice.flags.length > 0 && (
+            <ul className="mt-1 space-y-0.5 text-foreground/80">
+              {seed.notice.flags.map((f) => (
+                <li key={f} className="flex gap-1.5">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" /> {f}
+                </li>
+              ))}
+            </ul>
+          )}
+          {d.source_url && (
+            <a href={d.source_url} target="_blank" rel="noreferrer" className="mt-1 block truncate text-xs text-muted underline">
+              {d.source_url}
+            </a>
+          )}
+        </div>
+      )}
       {/* ── Basics ── */}
       <section className="space-y-3">
         <input className="input text-lg font-semibold" placeholder="Recipe name, e.g. Air-fryer Chicken 65" value={d.title} onChange={(e) => set("title", e.target.value)} aria-label="Recipe name" />
