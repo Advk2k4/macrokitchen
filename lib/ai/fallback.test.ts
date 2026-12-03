@@ -85,3 +85,29 @@ describe("system prompt", () => {
     expect(threadTitle("  ")).toBe("New chat");
   });
 });
+
+describe("stalled providers", () => {
+  const hanging = () =>
+    new MockLanguageModelV3({
+      doStream: async ({ abortSignal }) =>
+        new Promise((_, reject) => abortSignal?.addEventListener("abort", () => reject(new Error("aborted")))),
+    });
+  it("moves on when a model doesn't start answering in time", async () => {
+    const served: string[] = [];
+    const model = fallbackModel(
+      [
+        { label: "Slow", model: hanging() },
+        { label: "Quick", model: ok("hi from quick") },
+      ],
+      (l) => served.push(l.label),
+      { startTimeoutMs: 50 },
+    );
+    const r = streamText({ model, prompt: "hi", maxRetries: 0 });
+    expect(await r.text).toBe("hi from quick");
+    expect(served).toEqual(["Quick"]);
+  });
+  it("streams normally when the first model is quick", async () => {
+    const r = streamText({ model: fallbackModel([{ label: "A", model: ok("hello") }], undefined, { startTimeoutMs: 50 }), prompt: "hi", maxRetries: 0 });
+    expect(await r.text).toBe("hello");
+  });
+});

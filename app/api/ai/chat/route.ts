@@ -7,7 +7,7 @@ import { buildTools } from "@/lib/ai/tools";
 import { errorResponse, HttpError, requireUser } from "@/lib/server/auth";
 
 // Free-tier friendly: answers stream, and a long thread only sends its most recent turns.
-export const maxDuration = 60;
+export const maxDuration = 120;
 const HISTORY = 20;
 
 const Body = z.object({
