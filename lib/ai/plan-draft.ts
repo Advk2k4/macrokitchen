@@ -57,9 +57,10 @@ export async function draftPlan(ctx: ToolCtx, req: PlanRequest): Promise<PlanDra
   const byId = new Map(menu.map((m) => [m.id, m]));
 
   const soon = addDays(ctx.today, 4);
-  const [{ data: expiring }, { data: memories }] = await Promise.all([
+  const [{ data: expiring }, { data: memories }, { data: kitchen }] = await Promise.all([
     ctx.db.from("pantry_items").select("name, expires_on").eq("household_id", ctx.householdId).is("deleted_at", null).not("expires_on", "is", null).lte("expires_on", soon).limit(15),
     ctx.db.from("ai_memories").select("fact").eq("user_id", ctx.userId).is("deleted_at", null).limit(30),
+    ctx.db.from("profiles").select("cuisines, kitchen_rules").eq("user_id", ctx.userId).maybeSingle(),
   ]);
 
   const taken = new Set(req.taken);
@@ -71,7 +72,11 @@ export async function draftPlan(ctx: ToolCtx, req: PlanRequest): Promise<PlanDra
     targets_per_person: req.targets,
     recipes: menu.map((m) => `${m.id} | ${m.title} | ${m.kcal} kcal, ${m.protein} g protein per serving | ${m.effort}${m.minutes ? `, ${m.minutes} min` : ""}${m.protein_source ? ` | ${m.protein_source}` : ""}`),
     expiring_soon: (expiring ?? []).map((e) => `${e.name} (${e.expires_on})`),
-    preferences: (memories ?? []).map((m) => m.fact),
+    preferences: [
+      ...(kitchen?.cuisines?.trim() ? [`Cuisine: ${kitchen.cuisines.trim()}`] : []),
+      ...(kitchen?.kitchen_rules ?? "").split(/\n+/).map((l: string) => l.trim()).filter(Boolean),
+      ...(memories ?? []).map((m) => m.fact),
+    ],
     notes: req.notes || null,
   };
 

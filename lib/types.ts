@@ -10,7 +10,16 @@ export interface Profile {
   day_rollover_hour: number;
   timezone: string;
   active_household_id: string | null;
+  goal: Goal | null;
+  activity: string | null;
+  cuisines: string | null;
+  kitchen_rules: string | null;
+  equipment: string | null;
+  /** null until the first-run setup is finished */
+  onboarded_at: string | null;
 }
+
+export type Goal = "lose" | "maintain" | "gain";
 
 export interface Household {
   id: string;

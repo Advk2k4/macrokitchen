@@ -10,7 +10,16 @@ test.beforeAll(async ({ browser }, info) => {
   page = await browser.newPage({ ...info.project.use });
   errors = watchErrors(page);
   page.on("response", async (r) => { if (r.status() === 409) console.log("409", r.request().method(), r.url().slice(0, 200), (await r.text().catch(() => "")).slice(0, 300), "\nBODY", (r.request().postData() ?? "").slice(0, 300)); });
-  await signIn(page, qaEmail(info.project.name));
+  // the first-run setup sets the targets the Today test checks (1,900 kcal on a standard day)
+  await signIn(page, qaEmail(info.project.name), async (p) => {
+    await expect(p.getByRole("heading", { name: "Set up your kitchen" })).toBeVisible();
+    await p.getByPlaceholder("What should we call you?").fill("QA");
+    await p.getByRole("radio", { name: "Lose fat" }).click();
+    await p.getByLabel("Kitchen rules").fill("No mushrooms");
+    await p.getByLabel("Calories (kcal)").fill("1900");
+    await p.getByLabel("Protein (g)").fill("165");
+    await p.getByRole("button", { name: "Start cooking" }).click();
+  });
 });
 test.afterAll(async () => {
   expect(errors, "console / page errors during the flows").toEqual([]);
@@ -128,6 +137,13 @@ test("Plan: the week view and the AI draft entry point render", async () => {
 
 test("Settings: export everything as JSON and the food log / weights as CSV", async () => {
   await go("/settings");
+  // what the first-run setup saved shows up under Your kitchen, and edits save
+  const rules = main().getByLabel("Kitchen rules");
+  await expect(rules).toHaveValue("No mushrooms");
+  await expect(main().getByRole("radio", { name: "Lose fat" })).toHaveAttribute("aria-checked", "true");
+  await rules.fill("No mushrooms\nExtra garlic");
+  await main().getByRole("button", { name: "Save kitchen" }).click();
+  await expect(main().getByText("Kitchen saved")).toBeVisible();
   const json = page.waitForEvent("download");
   await main().getByRole("button", { name: "Everything (JSON)" }).click();
   const j = await json;

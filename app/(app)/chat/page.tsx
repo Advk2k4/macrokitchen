@@ -92,8 +92,8 @@ export default function ChatPage() {
     const left = ctx?.left && ctx.left.kcal > 0 ? `${Math.round(ctx.left.kcal)} kcal / ${Math.max(0, Math.round(ctx.left.protein_g))} g protein` : "750 kcal / 65 g protein";
     return [
       `I'm feeling lazy, I have ${protein ? `${Math.round(protein.qty_g ?? 0)} g ${protein.name.split(",")[0].toLowerCase()}` : "450 g chicken breast"} and ${left} left today. What should I make?`,
-      "I'm making Chicken Changezi right now and realised I'm out of cashews and kasuri methi. Add them to my grocery list and give me a substitute for tonight.",
-      ctx?.expiring.length ? `What can I cook with ${ctx.expiring.slice(0, 2).map((e) => e.name.toLowerCase()).join(" and ")} before they go off?` : "What's a high-protein Indo-Chinese dinner I can make in the air fryer?",
+      "I just ran out of eggs and garlic. Add them to my grocery list and suggest a swap for tonight.",
+      ctx?.expiring.length ? `What can I cook with ${ctx.expiring.slice(0, 2).map((e) => e.name.toLowerCase()).join(" and ")} before they go off?` : "What's a quick high-protein dinner I can make tonight with what I have?",
     ];
   }, [rollover]);
 

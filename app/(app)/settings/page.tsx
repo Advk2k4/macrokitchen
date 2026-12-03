@@ -6,6 +6,7 @@ import { useSession } from "@/lib/auth/session-provider";
 import { getSupabase } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { TargetsSection } from "@/components/settings/targets-section";
+import { KitchenSection } from "@/components/settings/kitchen-section";
 import { StoresSection } from "@/components/settings/stores-section";
 import { AiSection } from "@/components/settings/ai-section";
 import { ExportSection } from "@/components/settings/export-section";
@@ -122,6 +123,10 @@ export default function SettingsPage() {
         </div>
       </Section>
 
+      <Section title="Your kitchen" subtitle="Your goal, tastes and rules. The sous-chef and meal planner follow these.">
+        <KitchenSection onMessage={(kind, text) => setMsg({ kind, text })} />
+      </Section>
+
       <Section title="Targets & schedule" subtitle="Standard days vs high-activity (training) days.">
         <TargetsSection onMessage={(kind, text) => setMsg({ kind, text })} />
       </Section>
@@ -171,7 +176,7 @@ export default function SettingsPage() {
                 </button>
               )}
             </div>
-            <p className="mt-2 text-xs text-muted">Shreeya or a roommate signs in, then enters this under &ldquo;Join a household&rdquo;.</p>
+            <p className="mt-2 text-xs text-muted">A partner or roommate signs in, then enters this under &ldquo;Join a household&rdquo;.</p>
           </div>
 
           {households.length > 1 && (

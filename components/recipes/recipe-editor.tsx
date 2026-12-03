@@ -421,7 +421,7 @@ function EditorBody({ seed, onSaved }: { seed: EditorSeed; onSaved: (id: string)
           <input className="input" type="url" inputMode="url" placeholder="https://…" value={d.source_url ?? ""} onChange={(e) => set("source_url", e.target.value)} />
         </Field>
         <Field label="Notes">
-          <textarea className="input min-h-[4.5rem] py-3" placeholder="No tomatoes in the daal. Use stevia, not sugar." value={d.notes ?? ""} onChange={(e) => set("notes", e.target.value)} />
+          <textarea className="input min-h-[4.5rem] py-3" placeholder="e.g. Go easy on the chilli. Double the garlic next time." value={d.notes ?? ""} onChange={(e) => set("notes", e.target.value)} />
         </Field>
       </section>
 

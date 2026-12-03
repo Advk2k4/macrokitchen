@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 const MAIL = "http://127.0.0.1:54324";
 
 /** Signs a fresh local user in through the login screen, reading the 6-digit code from Mailpit. */
-export async function signIn(page: Page, email: string) {
+export async function signIn(page: Page, email: string, setup?: (page: Page) => Promise<void>) {
   // the Next dev-tools badge floats over the tab bar's first item in dev; production has no badge
   await page.addInitScript(() => {
     const hide = () => document.head?.insertAdjacentHTML("beforeend", "<style>nextjs-portal{display:none!important}</style>");
@@ -34,8 +34,15 @@ export async function signIn(page: Page, email: string) {
   }
   if (!code) throw new Error("no OTP email");
   await page.getByLabel("Sign-in code").fill(code);
-  // six digits submit on their own
-  await page.waitForURL(/\/today/);
+  // six digits submit on their own. A new account lands on the first-run setup: fill it in, or skip it.
+  // (/today shows briefly before the app redirects a new account, so wait for a screen that has rendered)
+  const setupScreen = page.getByRole("heading", { name: "Set up your kitchen" });
+  await expect(setupScreen.or(page.locator('nav a[href="/today"]:visible').first())).toBeVisible({ timeout: 20_000 });
+  if (await setupScreen.isVisible()) {
+    if (setup) await setup(page);
+    else await page.getByRole("button", { name: "Skip for now" }).click();
+    await page.waitForURL(/\/today/);
+  }
 }
 
 export const qaEmail = (project: string) => `qa-e2e-${project}-${Date.now()}@example.test`;

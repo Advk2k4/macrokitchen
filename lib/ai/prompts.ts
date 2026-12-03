@@ -1,4 +1,4 @@
-// The sous-chef's system prompt: who you are, your kitchen rules, your memories, and a small live snapshot.
+// The sous-chef's system prompt: who the user is, their own kitchen rules (Settings), your memories, and a small live snapshot.
 // Everything else is fetched through tools so prompts stay small enough for free-tier limits. Pure.
 
 import { z } from "zod";
@@ -21,16 +21,38 @@ export interface PromptProfile {
   name: string | null;
   goalWeightKg: number | null;
   latestWeightKg: number | null;
+  goal?: "lose" | "maintain" | "gain" | null;
+  activity?: string | null;
+  cuisines?: string | null;
+  kitchenRules?: string | null;
+  equipment?: string | null;
 }
 
-const RULES = `Kitchen rules (always follow):
-- Metric only: grams (g) and millilitres (ml). Never cups, ounces or pounds.
-- Cuisine: high-protein Indian, Indo-Chinese and fusion; open to new dishes.
-- No tomatoes in daal chawal. Pizza-style dishes get a white / creamy base (Alfredo, garlic parmesan), not red sauce.
-- Sweeten chai and drinks with stevia or monk fruit, never sugar.
-- Equipment: air fryer, kadhai, wok, induction cooktop, oven, stovetop, digital scale.
-- "Lazy" means under ~20–25 min with minimal prep and cleanup; "Chef" means longer, high-reward weekend cooking.
-- Default to 1 serving (meal prep for one); scale when asked.`;
+const GOAL: Record<NonNullable<PromptProfile["goal"]>, string> = {
+  lose: "is losing fat (cutting)",
+  maintain: "is maintaining their weight",
+  gain: "is building muscle (lean bulk)",
+};
+
+const clean = (s: string | null | undefined) => s?.trim() || null;
+
+/** The user's own kitchen rules from Settings, plus the app's fixed ones. */
+function rules(p: PromptProfile): string {
+  const own = (clean(p.kitchenRules) ?? "")
+    .split(/\n+/)
+    .map((l) => l.replace(/^[-•*]\s*/, "").trim())
+    .filter(Boolean)
+    .slice(0, 20);
+  const lines = [
+    "- Metric only: grams (g) and millilitres (ml). Never cups, ounces or pounds.",
+    clean(p.cuisines) ? `- Cuisine: ${clean(p.cuisines)}.` : "- Cuisine: anything; lean high-protein unless asked otherwise.",
+    ...own.map((l) => `- ${l}`),
+    clean(p.equipment) && `- Equipment: ${clean(p.equipment)}. Don't rely on anything else.`,
+    '- "Lazy" means under ~20–25 min with minimal prep and cleanup; "Chef" means longer, high-reward weekend cooking.',
+    "- Default to 1 serving (meal prep for one); scale when asked.",
+  ].filter(Boolean);
+  return `Kitchen rules (always follow; the user set these in Settings):\n${lines.join("\n")}`;
+}
 
 const BEHAVIOUR = `How to work:
 - Be brief and practical, like a friend who cooks. Short paragraphs or tight bullet lists. No preamble.
@@ -47,11 +69,13 @@ const fmt = (m: { kcal: number; protein_g: number; carbs_g: number; fat_g: numbe
 
 export function systemPrompt(profile: PromptProfile, memories: string[], ctx: ChatContext | null): string {
   const stats = [profile.latestWeightKg && `now ${profile.latestWeightKg} kg`, profile.goalWeightKg && `goal ${profile.goalWeightKg} kg`].filter(Boolean).join(", ");
+  const doing = [profile.goal ? GOAL[profile.goal] : null, clean(profile.activity) ? `active with: ${clean(profile.activity)}` : null].filter(Boolean).join("; ");
   const who =
     `You are the sous-chef inside MacroKitchen, ${profile.name ? `${profile.name}'s` : "the user's"} personal meal planner and macro tracker. ` +
-    `The user is cutting${stats ? ` (${stats})` : ""} while lifting and running, with a high protein floor (~150–175 g/day).`;
+    `${doing ? `The user ${doing}${stats ? ` (${stats})` : ""}. ` : stats ? `The user's weight: ${stats}. ` : ""}` +
+    "Hit their daily protein target (in the live snapshot) and stay near their calorie target.";
 
-  const parts = [who, RULES, BEHAVIOUR];
+  const parts = [who, rules(profile), BEHAVIOUR];
   if (memories.length) parts.push(`Things the user asked you to remember:\n${memories.map((m) => `- ${m}`).join("\n")}`);
   if (ctx) {
     const snap = [`Today is ${ctx.today}${ctx.dayType ? ` (${ctx.dayType === "high" ? "high-activity" : "standard"} day)` : ""}.`];

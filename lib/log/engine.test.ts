@@ -139,3 +139,11 @@ describe("batchDeltas (local mirror of the leftovers trigger)", () => {
     expect(batchDeltas(l("b", 100), l("b", 100))).toEqual([]);
   });
 });
+
+describe("first-run targets", () => {
+  it("fills carbs and fat from calories and protein", async () => {
+    const { splitMacros } = await import("./engine");
+    expect(splitMacros(2000, 150)).toEqual({ kcal: 2000, protein_g: 150, carbs_g: 199, fat_g: 67 });
+    expect(splitMacros(1000, 250).carbs_g).toBe(0);
+  });
+});

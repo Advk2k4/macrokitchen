@@ -221,3 +221,10 @@ export function batchDeltas(before: BatchDrawLike | null, after: BatchDrawLike |
   if (nb && (o.g !== n.g || o.s !== n.s)) out.push({ batchId: nb, g: o.g - n.g, s: o.s - n.s });
   return out;
 }
+
+/** Daily targets from calories and protein: 30% of calories from fat, the rest carbs (first-run setup). */
+export function splitMacros(kcal: number, protein: number) {
+  const fat = Math.round((kcal * 0.3) / 9);
+  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  return { kcal, protein_g: protein, carbs_g: carbs, fat_g: fat };
+}

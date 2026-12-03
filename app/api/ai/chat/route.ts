@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     if (!chain.length) throw new HttpError(503, "The sous-chef isn't set up yet. Add a free GEMINI_API_KEY (Google AI Studio, no card) to the server's environment.");
 
     const [{ data: profile }, { data: membership }, { data: memories }, { data: weight }] = await Promise.all([
-      db.from("profiles").select("display_name, goal_weight_kg, active_household_id").eq("user_id", user.id).maybeSingle(),
+      db.from("profiles").select("display_name, goal_weight_kg, active_household_id, goal, activity, cuisines, kitchen_rules, equipment").eq("user_id", user.id).maybeSingle(),
       db.from("household_members").select("household_id").eq("user_id", user.id).is("deleted_at", null).limit(1).maybeSingle(),
       db.from("ai_memories").select("fact").eq("user_id", user.id).is("deleted_at", null).order("created_at").limit(50),
       db.from("body_weights").select("kg").eq("user_id", user.id).is("deleted_at", null).order("date", { ascending: false }).limit(1).maybeSingle(),
@@ -60,7 +60,16 @@ export async function POST(req: Request) {
     const result = streamText({
       model: fallbackModel(chain, (l) => (served = l)),
       system: systemPrompt(
-        { name: profile?.display_name ?? null, goalWeightKg: profile?.goal_weight_kg != null ? Number(profile.goal_weight_kg) : null, latestWeightKg: weight?.kg != null ? Number(weight.kg) : null },
+        {
+          name: profile?.display_name ?? null,
+          goalWeightKg: profile?.goal_weight_kg != null ? Number(profile.goal_weight_kg) : null,
+          latestWeightKg: weight?.kg != null ? Number(weight.kg) : null,
+          goal: profile?.goal ?? null,
+          activity: profile?.activity ?? null,
+          cuisines: profile?.cuisines ?? null,
+          kitchenRules: profile?.kitchen_rules ?? null,
+          equipment: profile?.equipment ?? null,
+        },
         (memories ?? []).map((m) => m.fact as string),
         context,
       ),
