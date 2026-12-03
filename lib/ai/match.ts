@@ -41,8 +41,17 @@ const ALIASES: Record<string, string> = {
   purée: "puree",
 };
 
+/** Multi-word names rewritten before splitting into words. */
+const PHRASES: [RegExp, string][] = [
+  // "red peppers" / "green bell pepper" are bell peppers; "red pepper flakes / powder" are chilli, so left alone.
+  [/\b(?:red|green|yellow|orange)(?: bell)? peppers?\b(?! (?:flakes?|powder|paste|sauce))/g, "bell pepper"],
+  [/\bsweet peppers?\b/g, "bell pepper"],
+];
+
 export function normalize(s: string): string {
-  return s.toLowerCase().replace(/[()[\],.;:/]/g, " ").replace(/\s+/g, " ").trim();
+  let t = s.toLowerCase().replace(/[()[\],.;:/]/g, " ").replace(/\s+/g, " ").trim();
+  for (const [re, to] of PHRASES) t = t.replace(re, to);
+  return t;
 }
 
 /** Crude plural stripping: "dishes" → "dish", "cashews" → "cashew"; "glass" stays. */
@@ -85,6 +94,27 @@ export function bestMatch<T extends { name: string }>(query: string, candidates:
     if (score >= min && (!best || score > best.score)) best = { ...c, score };
   }
   return best;
+}
+
+/**
+ * The saved food a short typed name clearly means, or null when it's unclear. Used where linking is a guess the
+ * user doesn't see (Enter in the grocery box): "onions" → Onion, "paneer" → Paneer, but "chicken" stays plain
+ * text because breast and thigh tie. Needs every typed word matched and a clear lead over the runner-up.
+ */
+export function clearMatch<T extends { name: string }>(query: string, candidates: T[]): T | null {
+  const q = wordGroups(query);
+  if (!q.length) return null;
+  const scored = candidates
+    .map((c) => ({ c, s: matchScore(query, c.name) }))
+    .filter(({ c }) => {
+      const cset = new Set(wordGroups(c.name).flat());
+      return q.every((g) => g.some((w) => cset.has(w)));
+    })
+    .sort((a, b) => b.s - a.s);
+  const [best, next] = scored;
+  if (!best || best.s < 0.85) return null;
+  if (next && best.s - next.s < 0.05) return null;
+  return best.c;
 }
 
 /** Search terms for a SQL ilike prefilter: the most specific words first. */

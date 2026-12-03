@@ -1,3 +1,4 @@
+import { matchScore } from "../ai/match";
 import { guessCategory, guessStore, shelfLifeFor, tidyName } from "./categorize";
 import type { FoodCandidate } from "./types";
 
@@ -145,4 +146,17 @@ export function upcCandidates(code: string): string[] {
 export function sameBarcode(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;
   return a.replace(/\D/g, "").replace(/^0+/, "") === b.replace(/\D/g, "").replace(/^0+/, "");
+}
+
+/**
+ * Order search results by how well the name matches what was typed, with lab data (Foundation / SR Legacy) as
+ * a tiebreak-sized boost rather than an absolute rule, and shorter, plainer names ahead of long variants.
+ * "chicken breast" → the plain raw breast before "Chicken, broiler, rotisserie, BBQ, breast meat only".
+ */
+export function rankCandidates<T extends { name: string; verified: boolean }>(query: string, list: T[]): T[] {
+  const score = (c: T) => matchScore(query, c.name) + (c.verified ? 0.15 : 0) + (/\braw\b/i.test(c.name) ? 0.03 : 0) - Math.min(c.name.length, 120) / 1200;
+  return list
+    .map((c, i) => ({ c, i, s: score(c) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map(({ c }) => c);
 }

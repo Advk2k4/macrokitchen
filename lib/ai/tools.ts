@@ -200,7 +200,9 @@ export function buildTools(ctx: ToolCtx) {
         const g = add_to_grocery ? await addGrocery(ctx, items.map((name) => ({ name })), "out_of_stock") : { added: [], already: [], actionIds: [] };
         actionIds.push(...g.actionIds);
         const parts = [g.added.length && `added ${g.added.map(short).join(", ")} to the grocery list`, g.already.length && `${g.already.map(short).join(", ")} already on it`, updated.length && `marked ${[...new Set(updated)].join(", ")} ${low_only ? "low" : "out"} in the pantry`].filter(Boolean);
-        return { ok: true, summary: parts.length ? cap(`${parts.join("; ")}.`) : "Nothing to change.", actionIds };
+        // Say plainly what wasn't touched, so the reply can't claim a pantry change that didn't happen.
+        const notInPantry = updated.length ? "" : ` ${items.length === 1 ? "It wasn't" : "None of these were"} in the pantry, so nothing changed there.`;
+        return { ok: true, summary: parts.length ? cap(`${parts.join("; ")}.`) + notInPantry : "Nothing to change.", actionIds };
       },
     }),
 

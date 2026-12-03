@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestMatch, matchScore, proposalMacros, searchTerms } from "./match";
+import { bestMatch, clearMatch, matchScore, proposalMacros, searchTerms } from "./match";
 
 const foods = [
   { id: "cb", name: "Chicken breast, boneless skinless, raw" },
@@ -28,6 +28,25 @@ describe("food matching", () => {
   it("refuses weak matches", () => {
     expect(bestMatch("saffron", foods)).toBeNull();
     expect(matchScore("chicken stock", "Chicken breast, boneless skinless, raw")).toBeLessThan(0.5);
+  });
+  it("reads coloured peppers as bell pepper, not chilli flakes or black pepper", () => {
+    const peppers = [
+      { id: "bp", name: "Bell pepper (capsicum)" },
+      { id: "blk", name: "Black pepper" },
+      { id: "rpf", name: "Red pepper flakes" },
+    ];
+    expect(bestMatch("Red peppers", peppers)?.id).toBe("bp");
+    expect(bestMatch("1 green bell pepper", peppers)?.id).toBe("bp");
+    expect(bestMatch("red pepper flakes", peppers)?.id).toBe("rpf");
+    expect(bestMatch("black pepper", peppers)?.id).toBe("blk");
+  });
+  it("links a typed name only when it's clear", () => {
+    const pantry = [...foods, { id: "on", name: "Onion, raw" }, { id: "ro", name: "Red onion" }, { id: "pn", name: "Paneer (Indian cottage cheese)" }];
+    expect(clearMatch("onions", pantry)?.id).toBe("on");
+    expect(clearMatch("paneer", pantry)?.id).toBe("pn");
+    expect(clearMatch("kasuri methi", pantry)?.id).toBe("km");
+    expect(clearMatch("chicken", pantry)).toBeNull(); // breast vs thigh
+    expect(clearMatch("dish soap", pantry)).toBeNull();
   });
   it("builds ilike search terms", () => {
     expect(searchTerms("Kasuri methi")).toEqual(["fenugreek", "kasuri", "methi"]);

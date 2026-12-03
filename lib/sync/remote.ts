@@ -71,7 +71,10 @@ export class SupabaseRemote implements Remote {
         // the server stamps updated_at (it orders delta pulls); created_at keeps the device's time
         const { updated_at: _u, ...row } = op.row;
         void _u;
-        return (await run(sb.from(op.table).insert(row).select("*").single())) as Row;
+        // ON CONFLICT (id) DO NOTHING: an insert retried after its response was lost (a reload right after a
+        // save) comes back empty instead of a 409 the browser logs as an error. Other unique keys still fail.
+        // Needs only the INSERT policy; null tells the engine the row was already there.
+        return ((await run(sb.from(op.table).upsert(row, { onConflict: "id", ignoreDuplicates: true }).select("*").maybeSingle())) as Row | null) ?? null;
       }
       case "update": {
         const rows = (await run(sb.from(op.table).update(op.patch).eq("id", op.id).select("*"))) as Row[];

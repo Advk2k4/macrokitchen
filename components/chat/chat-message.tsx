@@ -8,6 +8,8 @@ import { RecipeCard } from "@/components/chat/recipe-card";
 import type { ProposalCard, WriteResult } from "@/lib/ai/tools";
 import { cn } from "@/lib/utils";
 
+type UndoResult = { undone: number; skipped: number };
+
 export interface ChatMeta {
   threadId?: string;
   provider?: string;
@@ -38,7 +40,7 @@ const WRITES = new Set(["mark_out_of_stock", "add_grocery_items", "check_grocery
 
 type ToolPart = { type: string; toolCallId: string; state: "input-streaming" | "input-available" | "output-available" | "output-error"; output?: unknown; errorText?: string };
 
-export function ChatMessage({ message, onUndo }: { message: UIMessage<ChatMeta>; onUndo: (ids: string[]) => Promise<void> }) {
+export function ChatMessage({ message, onUndo }: { message: UIMessage<ChatMeta>; onUndo: (ids: string[]) => Promise<UndoResult | void> }) {
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
     return (
@@ -85,7 +87,7 @@ export function ChatMessage({ message, onUndo }: { message: UIMessage<ChatMeta>;
 const undoneKey = (id: string) => `mk-ai-undone-${id}`;
 
 /** A change the sous-chef already made, with Undo. */
-function ActionChip({ result, callId, onUndo }: { result: WriteResult; callId: string; onUndo: (ids: string[]) => Promise<void> }) {
+function ActionChip({ result, callId, onUndo }: { result: WriteResult; callId: string; onUndo: (ids: string[]) => Promise<UndoResult | void> }) {
   const [undone, setUndone] = useState(() => typeof window !== "undefined" && localStorage.getItem(undoneKey(callId)) === "1");
   const [busy, setBusy] = useState(false);
   const canUndo = result.ok && result.actionIds?.length > 0;
@@ -103,7 +105,9 @@ function ActionChip({ result, callId, onUndo }: { result: WriteResult; callId: s
             onClick={async () => {
               setBusy(true);
               try {
-                await onUndo(result.actionIds);
+                const r = await onUndo(result.actionIds);
+                // Everything skipped (edited since): keep the chip as it is rather than crossing it out.
+                if (r && r.skipped && !r.undone) return;
                 localStorage.setItem(undoneKey(callId), "1");
                 setUndone(true);
               } finally {

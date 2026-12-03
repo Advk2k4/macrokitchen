@@ -10,6 +10,7 @@ import { GroceryItemSheet } from "@/components/grocery/grocery-item-sheet";
 import { GenerateSheet } from "@/components/grocery/generate-sheet";
 import { useToast } from "@/components/toast";
 import { useSession } from "@/lib/auth/session-provider";
+import { clearMatch, wordGroups } from "@/lib/ai/match";
 import { searchSavedFoods } from "@/lib/foods/client";
 import type { FoodWithUnits } from "@/lib/foods/types";
 import {
@@ -305,6 +306,13 @@ function ItemRow({ item, photos, urls, onToggle, onOpen, onView }: { item: Groce
   );
 }
 
+async function foodCandidates(q: string, shown: FoodWithUnits[]): Promise<FoodWithUnits[]> {
+  const groups = wordGroups(q);
+  const variants = [...new Set([groups.map((g) => g[0]).join(" "), ...groups.flatMap((g) => g.slice(1))].filter((v) => v.length >= 2))];
+  const found = (await Promise.all(variants.map((v) => searchSavedFoods(v)))).flat();
+  return [...new Map([...shown, ...found].map((f) => [f.id, f])).values()];
+}
+
 /** Type to add. Saved foods are suggested so items get a store, aisle and pantry restock; plain text works too. */
 function QuickAdd({ onAdd }: { onAdd: (name: string, food: FoodWithUnits | null) => Promise<void> }) {
   const [q, setQ] = useState("");
@@ -327,8 +335,13 @@ function QuickAdd({ onAdd }: { onAdd: (name: string, food: FoodWithUnits | null)
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const exact = suggestions.find((f) => f.name.toLowerCase() === q.trim().toLowerCase());
-          void add(exact?.name ?? q, exact ?? null);
+          void (async () => {
+            // Link to a saved food when the typed name clearly means one ("onions" → Onion), so it gets a store,
+            // aisle and pantry restock. Search the singular / alias words too, since saved search wants every word.
+            const exact = suggestions.find((f) => f.name.toLowerCase() === q.trim().toLowerCase());
+            const food = exact ?? clearMatch(q, await foodCandidates(q, suggestions));
+            await add(q, food);
+          })();
         }}
       >
         <Plus className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted" />

@@ -1,5 +1,5 @@
 import "server-only";
-import { parseUsdaFood, sameBarcode, upcCandidates, type UsdaFood } from "@/lib/foods/usda";
+import { parseUsdaFood, rankCandidates, sameBarcode, upcCandidates, type UsdaFood } from "@/lib/foods/usda";
 import type { FoodCandidate } from "@/lib/foods/types";
 
 const BASE = "https://api.nal.usda.gov/fdc/v1";
@@ -32,11 +32,11 @@ export async function searchUsda(query: string, opts: { branded?: boolean } = {}
 
   const data = await usdaFetch<{ foods?: UsdaFood[] }>("/foods/search", { query, dataType, pageSize: "25" });
   const parsed = (data.foods ?? []).map(parseUsdaFood).filter((f): f is FoodCandidate => f !== null);
-  // Lab data (Foundation / SR Legacy) first: better for whole foods like chicken, rice, dal
-  parsed.sort((a, b) => Number(b.verified) - Number(a.verified));
-  cache.set(cacheKey, { at: Date.now(), value: parsed });
+  // Best name match first, lab data (Foundation / SR Legacy) boosted: better for whole foods like chicken, rice, dal
+  const ranked = rankCandidates(query, parsed);
+  cache.set(cacheKey, { at: Date.now(), value: ranked });
   if (cache.size > 300) cache.delete(cache.keys().next().value!);
-  return parsed;
+  return ranked;
 }
 
 /** Full record (with household portions). Falls back to the cached search result if USDA is throttling us. */

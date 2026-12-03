@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { editedSince } from "@/lib/ai/undo";
 import { errorResponse, HttpError, requireUser } from "@/lib/server/auth";
 
 const Body = z.object({ ids: z.array(z.string().uuid()).min(1).max(50) });
@@ -7,7 +8,9 @@ const UNDOABLE = new Set(["pantry_items", "grocery_items", "food_logs", "ai_memo
 
 /**
  * POST /api/ai/undo { ids }: reverts AI actions from action_log, newest first. An insert is soft-deleted;
- * an update is put back to its `before` values. Runs as the user (RLS applies). The app's sync picks it up.
+ * an update is put back to its `before` values. A row that was changed after the AI wrote it is left alone
+ * (reverting would erase that later change) and counted in `skipped`. Runs as the user (RLS applies). The
+ * app's sync picks it up.
  */
 export async function POST(req: Request) {
   try {
@@ -18,8 +21,20 @@ export async function POST(req: Request) {
     if (error) throw new Error(error.message);
 
     let undone = 0;
+    let skipped = 0;
+    // Rows this request already reverted: a later action's revert bumps updated_at, which isn't a user edit.
+    const touched = new Set<string>();
     for (const a of actions ?? []) {
       if (!UNDOABLE.has(a.table_name) || !a.row_id) continue;
+      const key = `${a.table_name}:${a.row_id}`;
+      if (!touched.has(key)) {
+        const { data: current, error: readErr } = await db.from(a.table_name).select("updated_at, deleted_at").eq("id", a.row_id).maybeSingle();
+        if (readErr) throw new Error(readErr.message);
+        if (editedSince(current, a.after)) {
+          skipped++;
+          continue;
+        }
+      }
       const res = a.before
         ? await db
             .from(a.table_name)
@@ -28,9 +43,10 @@ export async function POST(req: Request) {
         : await db.from(a.table_name).update({ deleted_at: new Date().toISOString() }).eq("id", a.row_id);
       if (res.error) throw new Error(res.error.message);
       await db.from("action_log").update({ undone_at: new Date().toISOString() }).eq("id", a.id);
+      touched.add(key);
       undone++;
     }
-    return Response.json({ undone });
+    return Response.json({ undone, skipped });
   } catch (err) {
     return errorResponse(err);
   }

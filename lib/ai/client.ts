@@ -64,7 +64,7 @@ export async function restoreThread(id: string) {
 }
 
 /** Revert AI writes (server-side, from action_log). */
-export const undoActions = (ids: string[]) => api<{ undone: number }>("/api/ai/undo", { method: "POST", body: JSON.stringify({ ids }) });
+export const undoActions = (ids: string[]) => api<{ undone: number; skipped: number }>("/api/ai/undo", { method: "POST", body: JSON.stringify({ ids }) });
 
 export interface AiStatus {
   providers: { label: string; configured: boolean; model: string; env: string }[];

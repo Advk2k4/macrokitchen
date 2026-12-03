@@ -60,6 +60,19 @@ test("Grocery → Pantry: a linked item restocks the pantry when checked off", a
   await main().getByRole("button", { name: /^Check off Chicken breast/ }).click();
   await expect(main().getByText("0 to buy")).toBeVisible();
 
+  // Enter with a plain name links the food it clearly means ("onions" → Onion, filed under Produce)…
+  await add.fill("onions");
+  await add.press("Enter");
+  await expect(main().getByRole("button", { name: /^Check off Onion/ })).toBeVisible();
+  await expect(main().getByText(/^Produce$/i).first()).toBeVisible();
+  // …and an ambiguous or unknown one stays plain text
+  await add.fill("dish soap");
+  await add.press("Enter");
+  await expect(main().getByRole("button", { name: /^Check off dish soap/ })).toBeVisible();
+  await expect(main().getByText("2 to buy")).toBeVisible();
+  for (const name of [/^Check off Onion/, /^Check off dish soap/]) await main().getByRole("button", { name }).click();
+  await expect(main().getByText("0 to buy")).toBeVisible();
+
   await go("/pantry");
   await expect(main().getByText(/Chicken breast/).first()).toBeVisible();
   await main().getByRole("button", { name: /^Cook with what I have/ }).click();

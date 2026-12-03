@@ -168,7 +168,17 @@ export default function ChatPage() {
             onUndo={async (ids) => {
               const r = await undoActions(ids);
               syncNow();
-              flash(r.undone ? "Undone" : "Already undone");
+              const skipped = r.skipped ?? 0;
+              flash(
+                skipped && r.undone
+                  ? `Undone, except ${skipped === 1 ? "1 change" : `${skipped} changes`} you've edited since`
+                  : skipped
+                    ? "Not undone: you've changed it since"
+                    : r.undone
+                      ? "Undone"
+                      : "Already undone",
+              );
+              return r;
             }}
           />
         ))}

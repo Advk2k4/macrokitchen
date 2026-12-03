@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import search from "../../tests/fixtures/usda-search.json";
 import branded from "../../tests/fixtures/usda-branded.json";
 import detail from "../../tests/fixtures/usda-food-171077.json";
-import { parseUsdaFood, sameBarcode, upcCandidates, type UsdaFood } from "./usda";
+import { parseUsdaFood, rankCandidates, sameBarcode, upcCandidates, type UsdaFood } from "./usda";
 import { parseOffProduct } from "./off";
 import { guessCategory, guessStore, tidyName } from "./categorize";
 
@@ -86,5 +86,22 @@ describe("categorize", () => {
     expect(guessCategory("Green bell pepper")).toBe("Produce");
     expect(guessCategory("Chicken breast, raw")).toBe("Meat & Seafood");
     expect(tidyName("GREEK YOGURT, NONFAT")).toBe("Greek Yogurt, Nonfat");
+  });
+});
+
+describe("USDA ranking", () => {
+  it("puts the plain whole food ahead of processed variants", () => {
+    const list = [
+      { name: "Lunchmeat, chicken breast, sliced", verified: true },
+      { name: "Chicken breast tenders, breaded, uncooked", verified: true },
+      { name: "Chicken, breast, boneless, skinless, raw", verified: true },
+      { name: "Chicken breast strips", verified: false },
+    ];
+    expect(rankCandidates("chicken breast", list)[0].name).toBe("Chicken, breast, boneless, skinless, raw");
+    const yog = [
+      { name: "Yogurt, Greek, Blueberry, CHOBANI", verified: true },
+      { name: "Yogurt, Greek, plain, nonfat", verified: true },
+    ];
+    expect(rankCandidates("greek yogurt", yog)[0].name).toBe("Yogurt, Greek, plain, nonfat");
   });
 });
